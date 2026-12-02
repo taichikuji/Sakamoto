@@ -60,6 +60,7 @@ class Sakamoto(commands.Bot):
             help_command=None,
             allowed_contexts=app_commands.AppCommandContext(guild=True),
             intents=intents,
+            max_messages=None,  # New-message listeners do not use message history.
             tree_cls=SakamotoCommandTree,
         )
         self.started_at = time.monotonic()
