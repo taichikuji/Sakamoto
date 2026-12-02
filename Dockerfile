@@ -20,11 +20,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /usr/src/app
 
+# Apply Debian security updates not yet in the slim base image.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends --only-upgrade libzstd1 login.defs passwd && \
+    rm -rf /var/lib/apt/lists/*
+
 RUN --mount=type=bind,from=builder,source=/usr/src/app/requirements.txt,target=/tmp/requirements.txt \
     pip install --no-cache-dir --no-compile --require-hashes -r /tmp/requirements.txt && \
     python -m pip uninstall -y pip
 
-COPY --from=mwader/static-ffmpeg:9.0 /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=mwader/static-ffmpeg:9.1@sha256:dd09509d8c2152bfa601c8c20e3dd166bde906d37951b9f7e8bbd922267f5ac9 /ffmpeg /usr/local/bin/ffmpeg
 # COPY --from=builder /usr/bin/qjs /usr/local/bin/qjs
 
 RUN groupadd --gid 10001 sakamoto && \
