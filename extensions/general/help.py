@@ -137,8 +137,8 @@ class HelpCog(commands.Cog):
                     value = command.description
                     if isinstance(command, app_commands.Group):
                         value += f"\n{subcommand_details(command)}"
-                    else:
-                        value += f"\nUsage: `{command_usage(command)}`"
+                    elif (usage := command_usage(command)) != f"/{command.name}":
+                        value += f"\nUsage: `{usage}`"
                     embed.add_field(name=f"/{command.name}", value=value, inline=False)
                 if len(batches) > 1:
                     embed.set_footer(text=f"Page {index} of {len(batches)}")
@@ -168,7 +168,7 @@ class HelpCog(commands.Cog):
 
         if command is None:
             await interaction.response.send_message(
-                f":x: Command `{command_name}` not found.", ephemeral=True
+                f"Command `{command_name}` not found.", ephemeral=True
             )
             return
 

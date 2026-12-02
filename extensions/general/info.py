@@ -26,35 +26,16 @@ class InfoCog(commands.Cog):
 
     def create_embed(self):
         """Build the bot information embed."""
-        embed_data = {
-            "title": ":information_source: Bot's Info",
-            "description": "Here's some information about me and my dependencies!",
-            "color": self.bot.color,
-            "fields": [
-                {
-                    "name": "Runtime",
-                    "value": f"**Python**: {python_version()}",
-                    "inline": True,
-                },
-                {"name": "OS", "value": f"**{system()}**: {machine()}", "inline": True},
-                {
-                    "name": "Uptime",
-                    "value": self.uptime(),
-                    "inline": True,
-                },
-                {
-                    "name": "Project",
-                    "value": "[GitHub](https://github.com/taichikuji/Sakamoto)",
-                    "inline": True,
-                },
-                {
-                    "name": "Servers",
-                    "value": str(len(self.bot.guilds)),
-                    "inline": True,
-                },
-            ],
-        }
-        return Embed.from_dict(embed_data)
+        embed = Embed(title="Sakamoto", color=self.bot.color)
+        embed.add_field(name="Uptime", value=self.uptime())
+        embed.add_field(name="Servers", value=str(len(self.bot.guilds)))
+        embed.add_field(name="Runtime", value=f"Python {python_version()}")
+        embed.add_field(name="OS", value=f"{system()} · {machine()}")
+        embed.add_field(
+            name="Project",
+            value="[GitHub](https://github.com/taichikuji/Sakamoto)",
+        )
+        return embed
 
     def uptime(self):
         """Return the bot uptime."""

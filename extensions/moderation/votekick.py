@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from aiosqlite import connect
 from discord import (
     ButtonStyle,
+    Colour,
     Embed,
     Interaction,
     Member,
@@ -87,19 +88,26 @@ class VotekickView(View):
             if isinstance(item, Button):
                 item.disabled = True
 
-    async def on_timeout(self):
-        """Mark an unresolved Voice Votekick as timed out."""
-        if self.message:
-            self.disable_all_buttons()
+    async def finish_embed(self, status: str, description: str, color: Colour) -> None:
+        """Show the final outcome without leaving active controls or an expiry hint."""
+        self.disable_all_buttons()
+        if self.message is None:
+            return
 
-            embed = self.message.embeds[0]
-            embed.title = "Votekick Timed Out"
-            embed.description = (
-                f":hourglass: The votekick against {self.target.mention} timed out."
-            )
-            embed.color = 0xFF0000  # Red
+        embed = self.message.embeds[0]
+        embed.title = status
+        embed.description = description
+        embed.color = color
+        embed.remove_footer()
+        await self.message.edit(embed=embed, view=self)
 
-            await self.message.edit(embed=embed, view=self)
+    async def on_timeout(self) -> None:
+        """Mark an unresolved Voice Votekick as expired."""
+        await self.finish_embed(
+            "Votekick expired",
+            f"The vote to remove {self.target.mention} closed without enough votes.",
+            Colour.light_grey(),
+        )
 
     async def update_embed(self, interaction: Interaction):
         """Update the displayed vote counts."""
@@ -108,10 +116,7 @@ class VotekickView(View):
             embed.set_field_at(
                 1,
                 name="Votes",
-                value=(
-                    f":heavy_check_mark: Yes: {len(self.yes_votes)}\n"
-                    f":x: No: {len(self.no_votes)}"
-                ),
+                value=(f"Yes: {len(self.yes_votes)} · No: {len(self.no_votes)}"),
                 inline=True,
             )
             await interaction.response.edit_message(embed=embed, view=self)
@@ -133,17 +138,13 @@ class VotekickView(View):
                 else:
                     kicked = True
 
-            if self.message:
-                self.disable_all_buttons()
-                embed = self.message.embeds[0]
-                embed.title = "Votekick Successful" if kicked else "Votekick Ended"
-                embed.description = (
-                    f":heavy_check_mark: {self.target.mention} has been kicked from the voice channel."
-                    if kicked
-                    else f":x: {self.target.mention} was not kicked from the voice channel."
-                )
-                embed.color = 0x00FF00 if kicked else 0xFF0000
-                await self.message.edit(embed=embed, view=self)
+            await self.finish_embed(
+                "Votekick passed" if kicked else "Votekick ended",
+                f"{self.target.mention} was removed from the voice channel."
+                if kicked
+                else f"{self.target.mention} was not removed from the voice channel.",
+                Colour.green() if kicked else Colour.red(),
+            )
 
             if kicked and isinstance(
                 cog := self.bot.get_cog("ModerationCog"), ModerationCog
@@ -313,19 +314,13 @@ class ModerationCog(commands.Cog):
 
         embed = Embed(
             title=f"Votekick for {member.display_name}",
-            description=(
-                f":information_source: {author.mention} has started a votekick against "
-                f"{member.mention}."
-            ),
+            description=f"Started by {author.mention}.",
             color=self.bot.color,
         )
-        embed.add_field(name="Required Votes", value=str(required_votes), inline=True)
-        embed.add_field(
-            name="Votes", value=":heavy_check_mark: Yes: 0\n:x: No: 0", inline=True
-        )
-        embed.set_footer(text="The vote will end in 60 seconds.")
-
+        embed.add_field(name="Yes votes required", value=str(required_votes))
+        embed.add_field(name="Votes", value="Yes: 0 · No: 0")
         view = VotekickView(self.bot, required_votes, member, voice_channel)
+        embed.set_footer(text=f"Closes after {view.timeout:g} seconds of inactivity.")
 
         await interaction.response.send_message(embed=embed, view=view)
         message = await interaction.original_response()
