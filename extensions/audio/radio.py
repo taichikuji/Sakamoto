@@ -111,7 +111,8 @@ class RadioCog(
             mark_app_command_failed(interaction)
             return
 
-        if not user.voice or not user.voice.channel:
+        voice_channel = user.voice.channel if user.voice else None
+        if voice_channel is None:
             await interaction.response.send_message(
                 ":x: You need to be in a voice channel to use this command.",
                 ephemeral=True,
@@ -125,6 +126,11 @@ class RadioCog(
             await interaction.followup.send(
                 ":x: This command must be used in a text channel.", ephemeral=True
             )
+            mark_app_command_failed(interaction)
+            return
+
+        if error := self.engine.play_request_error(guild_id, voice_channel):
+            await interaction.followup.send(error, ephemeral=True)
             mark_app_command_failed(interaction)
             return
 
@@ -143,12 +149,28 @@ class RadioCog(
             mark_app_command_failed(interaction)
             return
 
-        if (
-            await self.engine.get_or_connect_voice_client(
-                guild_id, user.voice.channel, interaction
+        if not user.voice or user.voice.channel != voice_channel:
+            await interaction.followup.send(
+                ":x: You changed voice channels. Try the command again.",
+                ephemeral=True,
             )
-            is None
-        ):
+            mark_app_command_failed(interaction)
+            return
+
+        was_connected = self.engine.is_connected(guild_id)
+        voice_client = await self.engine.get_or_connect_voice_client(
+            guild_id, voice_channel, interaction
+        )
+        if voice_client is None:
+            mark_app_command_failed(interaction)
+            return
+        if not user.voice or user.voice.channel != voice_channel:
+            if not was_connected:
+                await self.engine.disconnect_idle(guild_id, voice_client)
+            await interaction.followup.send(
+                ":x: You changed voice channels. Try the command again.",
+                ephemeral=True,
+            )
             mark_app_command_failed(interaction)
             return
 

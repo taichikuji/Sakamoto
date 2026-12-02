@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+QUEUE_LIMIT = 50
+QUEUE_FULL = f":x: Queue is full ({QUEUE_LIMIT} items)."
+OTHER_VOICE_CHANNEL = ":x: I am already playing in another voice channel."
+
 StreamResolver = Callable[[str], Awaitable[tuple[str | None, bool]]]
 
 
@@ -58,6 +62,20 @@ class AudioEngine:
     def is_connected(self, guild_id: int) -> bool:
         session = self.sessions.get(guild_id)
         return bool(session and session.voice_client.is_connected())
+
+    def play_request_error(
+        self, guild_id: int, voice_channel: VoiceChannel | StageChannel
+    ) -> str | None:
+        """Reject known conflicts before starting a source lookup."""
+        if (
+            session := self.sessions.get(guild_id)
+        ) and session.voice_client.is_connected():
+            channel = session.voice_client.channel
+            if channel is not None and channel != voice_channel:
+                return OTHER_VOICE_CHANNEL
+            if len(session.queue) >= QUEUE_LIMIT:
+                return QUEUE_FULL
+        return None
 
     def set_command_channel(self, guild_id: int, channel: Messageable) -> None:
         if session := self.sessions.get(guild_id):
@@ -116,8 +134,8 @@ class AudioEngine:
             or voice_client.is_paused()
             or session.queue
         ):
-            if len(session.queue) >= 50:
-                await followup(":x: Queue is full (50 items).", ephemeral=True)
+            if len(session.queue) >= QUEUE_LIMIT:
+                await followup(QUEUE_FULL, ephemeral=True)
                 return False
 
             if item.duration != "LIVE":
@@ -154,9 +172,9 @@ class AudioEngine:
             )
             return False
 
-        available_slots = 50 - len(session.queue)
+        available_slots = QUEUE_LIMIT - len(session.queue)
         if available_slots <= 0:
-            await followup(":x: Queue is full (50 items).", ephemeral=True)
+            await followup(QUEUE_FULL, ephemeral=True)
             return False
 
         added_items = items[:available_slots]
@@ -211,9 +229,7 @@ class AudioEngine:
                 )
                 return None
         elif voice_client.channel and voice_client.channel != user_voice_channel:
-            await interaction.followup.send(
-                ":x: I am already playing in another voice channel.", ephemeral=True
-            )
+            await interaction.followup.send(OTHER_VOICE_CHANNEL, ephemeral=True)
             return None
 
         return voice_client
@@ -348,6 +364,16 @@ class AudioEngine:
             logger.error("Playback failed to start in guild %s: %s", guild_id, error)
             await self.play_next(guild_id, session, playback_id, error)
             return False
+
+    async def disconnect_idle(self, guild_id: int, voice_client: VoiceClient) -> None:
+        session = self.sessions.get(guild_id)
+        if (
+            session is not None
+            and session.voice_client is voice_client
+            and session.current is None
+            and not session.queue
+        ):
+            await self.disconnect_and_cleanup(guild_id)
 
     async def disconnect_and_cleanup(self, guild_id: int) -> None:
         if session := self.sessions.pop(guild_id, None):

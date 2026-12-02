@@ -103,3 +103,134 @@ async def test_play_requires_the_requester_to_be_in_voice(monkeypatch):
     response = interaction.response.send_message.call_args
     assert "voice channel" in response.args[0]
     assert response.kwargs["ephemeral"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["play", "radio"])
+@pytest.mark.parametrize("conflict", ["channel", "capacity"])
+async def test_playback_conflict_skips_source_resolution(command, conflict):
+    from extensions.audio.radio import RadioCog
+
+    bot = SimpleNamespace(add_listener=Mock())
+    cog = music.MusicCog(bot) if command == "play" else RadioCog(bot)
+    voice = Mock(spec=VoiceClient)
+    voice.is_connected.return_value = True
+    channel = SimpleNamespace()
+    voice.channel = channel if conflict == "capacity" else SimpleNamespace(name="other")
+    session = _audio_engine.PlaybackSession(voice)
+    cog.engine.sessions[1] = session
+    if conflict == "capacity":
+        session.queue.extend(
+            _audio_engine.QueueItem("https://example.test/track", "Track", "1:00")
+            for _ in range(_audio_engine.QUEUE_LIMIT)
+        )
+    interaction = SimpleNamespace(
+        guild_id=1,
+        user=Mock(spec=Member, voice=SimpleNamespace(channel=channel)),
+        channel=SimpleNamespace(send=AsyncMock()),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    if command == "play":
+        cog.resolve_source = AsyncMock()
+        await cog.play.callback(cog, interaction, "A song")
+        cog.resolve_source.assert_not_awaited()
+    else:
+        cog.resolve_radio_station = AsyncMock()
+        cog.resolve_radio_stream_url = AsyncMock()
+        await cog.play_resolved_radio_station(interaction, "Station")
+        cog.resolve_radio_station.assert_not_awaited()
+        cog.resolve_radio_stream_url.assert_not_awaited()
+
+    response = interaction.followup.send.call_args
+    assert response.kwargs["ephemeral"]
+    assert ("Queue is full" if conflict == "capacity" else "another voice channel") in (
+        response.args[0]
+    )
+
+
+@pytest.mark.asyncio
+async def test_play_rechecks_voice_channel_after_lookup():
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
+    voice = Mock(spec=VoiceClient)
+    channel = SimpleNamespace(connect=AsyncMock(return_value=voice))
+    voice.channel = channel
+    voice.is_connected.return_value = True
+    user = Mock(spec=Member, voice=SimpleNamespace(channel=channel))
+    interaction = SimpleNamespace(
+        guild_id=1,
+        user=user,
+        channel=SimpleNamespace(send=AsyncMock()),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+
+    async def lookup(_query):
+        user.voice = None
+        return {}
+
+    cog.resolve_source = lookup
+
+    await cog.play.callback(cog, interaction, "A song")
+
+    voice.play.assert_not_called()
+    voice.disconnect.assert_awaited_once()
+    assert not cog.engine.sessions
+    assert "changed voice channels" in interaction.followup.send.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_queue_buttons_update_the_same_message(monkeypatch):
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock(), color=0))
+    voice = Mock(spec=VoiceClient)
+    voice.channel = SimpleNamespace()
+    voice.is_connected.return_value = True
+    voice.is_playing.return_value = True
+    voice.is_paused.return_value = False
+
+    def track(title):
+        return _audio_engine.QueueItem("https://example.test/track", title, "1:00")
+
+    session = _audio_engine.PlaybackSession(voice, current=track("Current"))
+    session.queue.extend([track("First"), track("Second")])
+    cog.engine.sessions[1] = session
+    monkeypatch.setattr(_audio_engine, "shuffle", lambda items: items.reverse())
+    interaction = SimpleNamespace(
+        guild_id=1,
+        user=Mock(spec=Member, voice=SimpleNamespace(channel=voice.channel)),
+        response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        message=SimpleNamespace(edit=AsyncMock()),
+    )
+    view = music.MusicControls(cog, guild_id=1)
+    assert [button.label for button in view.children] == [
+        "Pause / Resume",
+        "Skip",
+        "Shuffle",
+        "Stop & disconnect",
+    ]
+
+    await view.shuffle.callback(interaction)
+    args = interaction.response.edit_message.await_args.kwargs
+    assert args["view"] is view
+    assert args["embed"].description.index("Second") < args["embed"].description.index(
+        "First"
+    )
+
+    voice.pause.side_effect = lambda: setattr(voice.is_paused, "return_value", True)
+    await view.pause_or_resume.callback(interaction)
+    assert (
+        "Paused"
+        in interaction.response.edit_message.await_args.kwargs["embed"].description
+    )
+
+    await view.skip.callback(interaction)
+    voice.stop.assert_called_once()
+    assert "Skipping" in interaction.message.edit.await_args.kwargs["embed"].description
+
+    voice.disconnect = AsyncMock()
+    await view.stop_playback.callback(interaction)
+    assert all(button.disabled for button in view.children)
+    assert (
+        "queue is empty"
+        in interaction.message.edit.await_args.kwargs["embed"].description
+    )

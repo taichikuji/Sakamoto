@@ -57,7 +57,7 @@ class MusicControls(View):
             except HTTPException:
                 pass
 
-    @button(emoji="⏯️", style=ButtonStyle.secondary)
+    @button(label="Pause / Resume", style=ButtonStyle.secondary)
     async def pause_or_resume(self, interaction: Interaction, _button: Button) -> None:
         if (
             voice_client := await self.cog.engine.ensure_user_in_same_voice_channel(
@@ -67,31 +67,24 @@ class MusicControls(View):
             return
         if voice_client.is_paused():
             voice_client.resume()
-            message = ":arrow_forward: Playback resumed."
         elif voice_client.is_playing():
             voice_client.pause()
-            message = ":pause_button: Playback paused."
         else:
-            message = ":x: Nothing is currently playing."
-        await interaction.response.send_message(message, ephemeral=True)
+            await interaction.response.send_message(
+                "Nothing is currently playing.", ephemeral=True
+            )
+            return
+        await interaction.response.edit_message(
+            embed=self.cog.queue_embed(self.guild_id), view=self
+        )
 
-    @button(emoji="⏹️", style=ButtonStyle.danger)
-    async def stop_playback(self, interaction: Interaction, _button: Button) -> None:
-        await MusicCog.stop.callback(self.cog, interaction)
-        if self.guild_id not in self.cog.engine.sessions:
-            self.disable()
-            self.stop()
-            if interaction.message:
-                try:
-                    await interaction.message.edit(view=self)
-                except HTTPException:
-                    pass
-
-    @button(emoji="⏭️", style=ButtonStyle.primary)
+    @button(label="Skip", style=ButtonStyle.secondary)
     async def skip(self, interaction: Interaction, _button: Button) -> None:
-        await MusicCog.skip.callback(self.cog, interaction)
+        current, _ = self.cog.engine.queue_snapshot(self.guild_id)
+        if await MusicCog.skip.callback(self.cog, interaction):
+            await self.refresh_message(interaction, skipped=current)
 
-    @button(emoji="🔀", style=ButtonStyle.secondary)
+    @button(label="Shuffle", style=ButtonStyle.secondary)
     async def shuffle(self, interaction: Interaction, _button: Button) -> None:
         if (
             await self.cog.engine.ensure_user_in_same_voice_channel(
@@ -100,11 +93,33 @@ class MusicControls(View):
             is None
         ):
             return
-        if self.cog.engine.shuffle_queue(self.guild_id):
-            message = ":twisted_rightwards_arrows: Queue shuffled."
-        else:
-            message = ":x: The music queue is currently empty."
-        await interaction.response.send_message(message, ephemeral=True)
+        if not self.cog.engine.shuffle_queue(self.guild_id):
+            await interaction.response.send_message(
+                "The music queue is empty.", ephemeral=True
+            )
+            return
+        await interaction.response.edit_message(
+            embed=self.cog.queue_embed(self.guild_id), view=self
+        )
+
+    @button(label="Stop & disconnect", style=ButtonStyle.danger)
+    async def stop_playback(self, interaction: Interaction, _button: Button) -> None:
+        if await MusicCog.stop.callback(self.cog, interaction):
+            self.disable()
+            self.stop()
+            await self.refresh_message(interaction)
+
+    async def refresh_message(
+        self, interaction: Interaction, *, skipped: QueueItem | None = None
+    ) -> None:
+        if interaction.message:
+            try:
+                await interaction.message.edit(
+                    embed=self.cog.queue_embed(self.guild_id, skipped=skipped),
+                    view=self,
+                )
+            except HTTPException:
+                pass
 
 
 class MusicCog(commands.Cog):
@@ -168,7 +183,8 @@ class MusicCog(commands.Cog):
             mark_app_command_failed(interaction)
             return
 
-        if not user.voice or not user.voice.channel:
+        voice_channel = user.voice.channel if user.voice else None
+        if voice_channel is None:
             await interaction.response.send_message(
                 ":x: You need to be in a voice channel to use this command.",
                 ephemeral=True,
@@ -185,12 +201,17 @@ class MusicCog(commands.Cog):
             mark_app_command_failed(interaction)
             return
 
+        if error := self.engine.play_request_error(guild_id, voice_channel):
+            await interaction.followup.send(error, ephemeral=True)
+            mark_app_command_failed(interaction)
+            return
+
         was_connected = self.engine.is_connected(guild_id)
         # Connecting to Discord and resolving a YouTube stream are independent network waits.
         # Start both now so a new request only waits for the slower one.
         voice_client, info = await gather(
             self.engine.get_or_connect_voice_client(
-                guild_id, user.voice.channel, interaction
+                guild_id, voice_channel, interaction
             ),
             self.resolve_source(query),
             return_exceptions=True,
@@ -204,6 +225,19 @@ class MusicCog(commands.Cog):
             # a voice client that was created while the lookup was running.
             if isinstance(voice_client, Exception):
                 raise voice_client
+            if not user.voice or user.voice.channel != voice_channel:
+                if not was_connected:
+                    await self.engine.disconnect_idle(guild_id, voice_client)
+                await interaction.followup.send(
+                    ":x: You changed voice channels. Try the command again.",
+                    ephemeral=True,
+                )
+                mark_app_command_failed(interaction)
+                return
+            if error := self.engine.play_request_error(guild_id, voice_channel):
+                await interaction.followup.send(error, ephemeral=True)
+                mark_app_command_failed(interaction)
+                return
             if isinstance(info, Exception):
                 raise info
 
@@ -235,8 +269,8 @@ class MusicCog(commands.Cog):
 
         except Exception:
             logger.exception("Failed to retrieve audio in guild %s", guild_id)
-            if not was_connected:
-                await self.engine.disconnect_and_cleanup(guild_id)
+            if not was_connected and not isinstance(voice_client, Exception):
+                await self.engine.disconnect_idle(guild_id, voice_client)
             await interaction.followup.send(
                 ":x: Failed to retrieve audio.", ephemeral=True
             )
@@ -444,7 +478,7 @@ class MusicCog(commands.Cog):
     @app_commands.command(
         name="stop", description="Stop the currently playing audio and disconnect."
     )
-    async def stop(self, interaction: Interaction):
+    async def stop(self, interaction: Interaction) -> bool:
         guild_id = interaction.guild_id
         assert guild_id is not None
         if (
@@ -452,11 +486,12 @@ class MusicCog(commands.Cog):
             is None
         ):
             mark_app_command_failed(interaction)
-            return
+            return False
         await self.engine.disconnect_and_cleanup(guild_id)
         await interaction.response.send_message(
             ":stop_button: Stopped and disconnected."
         )
+        return True
 
     @app_commands.command(
         name="queue",
@@ -465,20 +500,30 @@ class MusicCog(commands.Cog):
     async def queue(self, interaction: Interaction):
         guild_id = interaction.guild_id
         assert guild_id is not None
-        max_display = 10
-
         current, queued = self.engine.queue_snapshot(guild_id)
         if not current and not queued:
-            await interaction.response.send_message(
-                ":x: The music queue is currently empty."
-            )
+            await interaction.response.send_message("The music queue is empty.")
             mark_app_command_failed(interaction)
             return
 
+        view = MusicControls(self, guild_id)
+        await interaction.response.send_message(
+            embed=self.queue_embed(guild_id), view=view
+        )
+        view.message = await interaction.original_response()
+
+    def queue_embed(self, guild_id: int, *, skipped: QueueItem | None = None) -> Embed:
+        max_display = 10
+        current, queued = self.engine.queue_snapshot(guild_id)
+        session = self.engine.sessions.get(guild_id)
+        paused = bool(session and session.voice_client.is_paused())
         sections = []
-        if current:
+        if current is not None and current is skipped:
+            sections.append("Skipping the current track…")
+        elif current:
+            heading = "Paused" if paused else "Now Playing"
             sections.append(
-                f"**Now Playing**\n"
+                f"**{heading}**\n"
                 f"[{escape_markdown(current.title[:100], as_needed=True)}]"
                 f"({current.source_url}) "
                 f"[`{current.duration}`]"
@@ -493,18 +538,16 @@ class MusicCog(commands.Cog):
                 )
             )
         embed = Embed(
-            title=":musical_note: Music Queue",
-            description="\n\n".join(sections),
+            title="Music queue",
+            description="\n\n".join(sections) or "The music queue is empty.",
             color=self.bot.color,
         )
         queued_count = len(queued)
         footer = f"{queued_count} track{'s' if queued_count != 1 else ''} queued"
         if queued_count > max_display:
             footer += f" • {queued_count - max_display} not shown"
-        embed.set_footer(text=footer)
-        view = MusicControls(self, guild_id)
-        await interaction.response.send_message(embed=embed, view=view)
-        view.message = await interaction.original_response()
+        embed.set_footer(text=f"{footer} · Snapshot; buttons control live playback")
+        return embed
 
     @app_commands.command(
         name="skip",
@@ -513,7 +556,7 @@ class MusicCog(commands.Cog):
     @app_commands.describe(amount="The amount of songs to skip (defaults to 1).")
     async def skip(
         self, interaction: Interaction, amount: app_commands.Range[int, 1] = 1
-    ):
+    ) -> bool:
         guild_id = interaction.guild_id
         assert guild_id is not None
         if (
@@ -522,25 +565,25 @@ class MusicCog(commands.Cog):
             )
         ) is None:
             mark_app_command_failed(interaction)
-            return
+            return False
 
         if not voice_client.is_playing() and not voice_client.is_paused():
             await interaction.response.send_message(
                 ":x: Nothing is currently playing.", ephemeral=True
             )
             mark_app_command_failed(interaction)
-            return
+            return False
 
         queue_length = self.engine.queued_count(guild_id)
 
         if amount > queue_length + 1:
             await interaction.response.send_message(
-                f":x: You requested {amount} entries, but only {queue_length} are queued. "
-                "Please try again.",
+                f":x: You can skip up to {queue_length + 1} tracks, "
+                "including the current one.",
                 ephemeral=True,
             )
             mark_app_command_failed(interaction)
-            return
+            return False
         self.engine.skip_tracks(guild_id, amount)
 
         message = (
@@ -549,6 +592,7 @@ class MusicCog(commands.Cog):
             else f":track_next: Skipped {amount} songs."
         )
         await interaction.response.send_message(message)
+        return True
 
 
 async def setup(bot: Sakamoto):
