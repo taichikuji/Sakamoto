@@ -2,7 +2,15 @@ import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from discord import Interaction, Member, Message, TextChannel, Thread, app_commands
+from discord import (
+    HTTPException,
+    Interaction,
+    Member,
+    Message,
+    TextChannel,
+    Thread,
+    app_commands,
+)
 from discord.ext import commands
 from discord.utils import time_snowflake, utcnow
 
@@ -41,6 +49,9 @@ class ClearCog(commands.Cog):
     )
     @app_commands.default_permissions(manage_messages=True)
     @app_commands.checks.has_permissions(manage_messages=True)
+    @app_commands.checks.bot_has_permissions(
+        view_channel=True, read_message_history=True, manage_messages=True
+    )
     async def clear(
         self,
         interaction: Interaction,
@@ -77,12 +88,24 @@ class ClearCog(commands.Cog):
     ) -> None:
         """Handle errors for the clear command."""
         if isinstance(error, app_commands.MissingPermissions):
-            await interaction.response.send_message(
-                f":x: You don't have permission to use this command, {interaction.user.mention}.",
-                ephemeral=True,
+            message = "You need Manage Messages to use this command."
+        elif isinstance(error, app_commands.BotMissingPermissions):
+            missing = ", ".join(
+                permission.replace("_", " ").title()
+                for permission in error.missing_permissions
             )
+            message = f"Sakamoto needs these permissions here: {missing}."
         else:
-            logger.error("An unexpected error occurred: %s", error)
+            logger.error("Could not complete /clear", exc_info=error)
+            message = "Could not finish clearing messages. Some may already be deleted."
+
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+        except HTTPException:
+            logger.warning("Could not send /clear error response", exc_info=True)
 
 
 async def setup(bot: Sakamoto):

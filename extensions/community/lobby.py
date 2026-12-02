@@ -6,6 +6,7 @@ from aiosqlite import connect
 from discord import (
     ButtonStyle,
     Embed,
+    HTTPException,
     Interaction,
     Member,
     NotFound,
@@ -317,24 +318,34 @@ class LobbyCog(
         try:
             await self._add_lobby_tracking(new_channel.id)
             await member.move_to(new_channel)
-
-            embed = Embed(
-                title=":control_knobs: Voice Control",
-                description=(
-                    f"Welcome to your temporary channel, {member.mention}.\n"
-                    "Use the buttons below to manage it."
-                ),
-                color=self.bot.color,
-            )
-            view = VoiceControlView(new_channel, member)
-            self.control_views[new_channel.id] = view
-            await new_channel.send(embed=embed, view=view)
-
         except Exception as error:
             logger.error(
                 "Failed to set up lobby for %s: %s", member.display_name, error
             )
             await self._delete_lobby(new_channel)
+            return
+
+        embed = Embed(
+            title=":control_knobs: Voice Control",
+            description=(
+                f"Welcome to your temporary channel, {member.mention}.\n"
+                "Use the buttons below to manage it."
+            ),
+            color=self.bot.color,
+        )
+        view = VoiceControlView(new_channel, member)
+        try:
+            await new_channel.send(embed=embed, view=view)
+        except HTTPException:
+            view.stop()
+            logger.warning(
+                "Could not send controls for lobby %s", new_channel.id, exc_info=True
+            )
+        else:
+            if new_channel.id in self.active_channels:
+                self.control_views[new_channel.id] = view
+            else:
+                view.stop()
 
     async def _delete_lobby(self, channel: VoiceChannel | StageChannel) -> None:
         try:
