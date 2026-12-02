@@ -122,7 +122,7 @@ async def test_playback_conflict_skips_source_resolution(command, conflict):
     if conflict == "capacity":
         session.queue.extend(
             _audio_engine.QueueItem("https://example.test/track", "Track", "1:00")
-            for _ in range(_audio_engine.QUEUE_LIMIT)
+            for _ in range(50)
         )
     interaction = SimpleNamespace(
         guild_id=1,

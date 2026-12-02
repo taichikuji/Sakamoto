@@ -24,10 +24,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-QUEUE_LIMIT = 50
-QUEUE_FULL = f":x: Queue is full ({QUEUE_LIMIT} items)."
-OTHER_VOICE_CHANNEL = ":x: I am already playing in another voice channel."
-
 StreamResolver = Callable[[str], Awaitable[tuple[str | None, bool]]]
 
 
@@ -72,9 +68,9 @@ class AudioEngine:
         ) and session.voice_client.is_connected():
             channel = session.voice_client.channel
             if channel is not None and channel != voice_channel:
-                return OTHER_VOICE_CHANNEL
-            if len(session.queue) >= QUEUE_LIMIT:
-                return QUEUE_FULL
+                return ":x: I am already playing in another voice channel."
+            if len(session.queue) >= 50:
+                return ":x: Queue is full (50 items)."
         return None
 
     def set_command_channel(self, guild_id: int, channel: Messageable) -> None:
@@ -134,8 +130,8 @@ class AudioEngine:
             or voice_client.is_paused()
             or session.queue
         ):
-            if len(session.queue) >= QUEUE_LIMIT:
-                await followup(QUEUE_FULL, ephemeral=True)
+            if len(session.queue) >= 50:
+                await followup(":x: Queue is full (50 items).", ephemeral=True)
                 return False
 
             if item.duration != "LIVE":
@@ -172,9 +168,9 @@ class AudioEngine:
             )
             return False
 
-        available_slots = QUEUE_LIMIT - len(session.queue)
+        available_slots = 50 - len(session.queue)
         if available_slots <= 0:
-            await followup(QUEUE_FULL, ephemeral=True)
+            await followup(":x: Queue is full (50 items).", ephemeral=True)
             return False
 
         added_items = items[:available_slots]
@@ -229,7 +225,9 @@ class AudioEngine:
                 )
                 return None
         elif voice_client.channel and voice_client.channel != user_voice_channel:
-            await interaction.followup.send(OTHER_VOICE_CHANNEL, ephemeral=True)
+            await interaction.followup.send(
+                ":x: I am already playing in another voice channel.", ephemeral=True
+            )
             return None
 
         return voice_client
