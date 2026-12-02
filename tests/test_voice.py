@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from discord import Member, PermissionOverwrite
+from discord import Embed, Member, NotFound, PermissionOverwrite
 
 from extensions.community.lobby import LobbyCog
 from extensions.moderation import votekick
@@ -91,9 +91,18 @@ async def test_successful_voice_vote_restores_rejoin_permission_after_restart(
     bot.get_cog.return_value = cog
     await cog.cog_load()
     view = votekick.VotekickView(bot, required_votes=1, target=target, channel=channel)
+    embed = Embed()
+    embed.add_field(name="Required votes", value="1")
+    embed.add_field(name="Votes", value="Yes: 0 · No: 0")
+    edit = AsyncMock(
+        side_effect=NotFound(
+            SimpleNamespace(status=404, reason="Not Found"), "Message gone"
+        )
+    )
+    view.message = SimpleNamespace(embeds=[embed], edit=edit)
     interaction = SimpleNamespace(
         user=Mock(spec=Member, id=3, voice=None),
-        response=SimpleNamespace(send_message=AsyncMock()),
+        response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()),
     )
 
     try:
@@ -102,6 +111,7 @@ async def test_successful_voice_vote_restores_rejoin_permission_after_restart(
         assert await view.interaction_check(interaction)
         await view.yes_button.callback(interaction)
 
+        edit.assert_awaited_once()
         target.move_to.assert_awaited_once()
         assert target.move_to.call_args.args == (None,)
         assert channel.set_permissions.call_args.kwargs["overwrite"].connect is False

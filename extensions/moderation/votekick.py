@@ -9,6 +9,7 @@ from discord import (
     ButtonStyle,
     Colour,
     Embed,
+    HTTPException,
     Interaction,
     Member,
     Message,
@@ -99,7 +100,12 @@ class VotekickView(View):
         embed.description = description
         embed.color = color
         embed.remove_footer()
-        await self.message.edit(embed=embed, view=self)
+        try:
+            await self.message.edit(embed=embed, view=self)
+        except HTTPException:
+            logger.warning(
+                "Could not update the finished votekick card.", exc_info=True
+            )
 
     async def on_timeout(self) -> None:
         """Mark an unresolved Voice Votekick as expired."""
@@ -138,18 +144,19 @@ class VotekickView(View):
                 else:
                     kicked = True
 
-            await self.finish_embed(
-                "Votekick passed" if kicked else "Votekick ended",
-                f"{self.target.mention} was removed from the voice channel."
-                if kicked
-                else f"{self.target.mention} was not removed from the voice channel.",
-                Colour.green() if kicked else Colour.red(),
-            )
-
-            if kicked and isinstance(
-                cog := self.bot.get_cog("ModerationCog"), ModerationCog
-            ):
-                await cog.ban_temporarily(self.target, self.channel)
+            try:
+                if kicked and isinstance(
+                    cog := self.bot.get_cog("ModerationCog"), ModerationCog
+                ):
+                    await cog.ban_temporarily(self.target, self.channel)
+            finally:
+                await self.finish_embed(
+                    "Votekick passed" if kicked else "Votekick ended",
+                    f"{self.target.mention} was removed from the voice channel."
+                    if kicked
+                    else f"{self.target.mention} was not removed from the voice channel.",
+                    Colour.green() if kicked else Colour.red(),
+                )
 
     @button(label="No", style=ButtonStyle.red)
     async def no_button(self, interaction: Interaction, _button: Button):
