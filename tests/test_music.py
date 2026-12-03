@@ -128,7 +128,7 @@ async def test_playback_conflict_skips_source_resolution(command, conflict):
         guild_id=1,
         user=Mock(spec=Member, voice=SimpleNamespace(channel=channel)),
         channel=SimpleNamespace(send=AsyncMock()),
-        response=SimpleNamespace(defer=AsyncMock()),
+        response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
         followup=SimpleNamespace(send=AsyncMock()),
     )
     if command == "play":
@@ -142,7 +142,8 @@ async def test_playback_conflict_skips_source_resolution(command, conflict):
         cog.resolve_radio_station.assert_not_awaited()
         cog.resolve_radio_stream_url.assert_not_awaited()
 
-    response = interaction.followup.send.call_args
+    interaction.response.defer.assert_not_awaited()
+    response = interaction.response.send_message.await_args
     assert response.kwargs["ephemeral"]
     assert ("Queue is full" if conflict == "capacity" else "another voice channel") in (
         response.args[0]
@@ -150,12 +151,17 @@ async def test_playback_conflict_skips_source_resolution(command, conflict):
 
 
 @pytest.mark.asyncio
-async def test_play_rechecks_voice_channel_after_lookup():
+@pytest.mark.parametrize("outcome", ["left channel", "empty playlist", "reconnected"])
+async def test_play_rechecks_voice_session_after_lookup(outcome):
     cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
     voice = Mock(spec=VoiceClient)
     channel = SimpleNamespace(connect=AsyncMock(return_value=voice))
     voice.channel = channel
     voice.is_connected.return_value = True
+    replacement = Mock(spec=VoiceClient, channel=channel)
+    replacement.is_connected.return_value = True
+    if outcome == "reconnected":
+        cog.engine.sessions[1] = _audio_engine.PlaybackSession(voice)
     user = Mock(spec=Member, voice=SimpleNamespace(channel=channel))
     interaction = SimpleNamespace(
         guild_id=1,
@@ -166,17 +172,32 @@ async def test_play_rechecks_voice_channel_after_lookup():
     )
 
     async def lookup(_query):
-        user.voice = None
-        return {}
+        if outcome == "left channel":
+            user.voice = None
+        elif outcome == "reconnected":
+            await cog.engine.disconnect_and_cleanup(1)
+            cog.engine.sessions[1] = _audio_engine.PlaybackSession(replacement)
+            return {"title": "Track", "url": "https://example.test/stream"}
+        return {"_type": "playlist", "entries": [{"title": "Unavailable"}]}
 
     cog.resolve_source = lookup
 
-    await cog.play.callback(cog, interaction, "A song")
+    await cog.play.callback(cog, interaction, "https://example.test/playlist")
 
     voice.play.assert_not_called()
     voice.disconnect.assert_awaited_once()
-    assert not cog.engine.sessions
-    assert "changed voice channels" in interaction.followup.send.call_args.args[0]
+    if outcome == "reconnected":
+        replacement.play.assert_not_called()
+        replacement.disconnect.assert_not_awaited()
+        assert cog.engine.sessions[1].voice_client is replacement
+        assert not cog.engine.sessions[1].queue
+    else:
+        assert not cog.engine.sessions
+    assert {
+        "left channel": "changed voice channels",
+        "empty playlist": "no playable tracks",
+        "reconnected": "voice session ended",
+    }[outcome] in interaction.followup.send.await_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -225,7 +246,10 @@ async def test_queue_buttons_update_the_same_message(monkeypatch):
 
     await view.skip.callback(interaction)
     voice.stop.assert_called_once()
-    assert "Skipping" in interaction.message.edit.await_args.kwargs["embed"].description
+    assert (
+        "Current track skipped."
+        in interaction.message.edit.await_args.kwargs["embed"].description
+    )
 
     voice.disconnect = AsyncMock()
     await view.stop_playback.callback(interaction)

@@ -50,6 +50,12 @@ class VotekickView(View):
 
     async def interaction_check(self, interaction: Interaction) -> bool:
         """Authorize a vote against the original voice channel."""
+        if self.is_finished():
+            await interaction.response.send_message(
+                "This votekick has ended.", ephemeral=True
+            )
+            return False
+
         user = interaction.user
         if (
             not isinstance(user, Member)
@@ -131,32 +137,39 @@ class VotekickView(View):
     async def yes_button(self, interaction: Interaction, _button: Button):
         """Record an affirmative vote and complete a successful Votekick."""
         self.yes_votes.add(interaction.user.id)
-        await self.update_embed(interaction)
+        if len(self.yes_votes) < self.required_votes:
+            await self.update_embed(interaction)
+            return
 
-        if len(self.yes_votes) >= self.required_votes:
-            self.stop()
-            kicked = False
-            if self.target.voice and self.target.voice.channel == self.channel:
-                try:
-                    await self.target.move_to(None, reason="Votekick successful.")
-                except Exception:
-                    logger.exception("Failed to move %s during votekick.", self.target)
-                else:
-                    kicked = True
+        self.stop()
+        self.disable_all_buttons()
+        try:
+            await self.update_embed(interaction)
+        except HTTPException:
+            logger.warning("Could not update the deciding vote", exc_info=True)
 
+        kicked = False
+        if self.target.voice and self.target.voice.channel == self.channel:
             try:
-                if kicked and isinstance(
-                    cog := self.bot.get_cog("ModerationCog"), ModerationCog
-                ):
-                    await cog.ban_temporarily(self.target, self.channel)
-            finally:
-                await self.finish_embed(
-                    "Votekick passed" if kicked else "Votekick ended",
-                    f"{self.target.mention} was removed from the voice channel."
-                    if kicked
-                    else f"{self.target.mention} was not removed from the voice channel.",
-                    Colour.green() if kicked else Colour.red(),
-                )
+                await self.target.move_to(None, reason="Votekick successful.")
+            except Exception:
+                logger.exception("Failed to move %s during votekick.", self.target)
+            else:
+                kicked = True
+
+        try:
+            if kicked and isinstance(
+                cog := self.bot.get_cog("ModerationCog"), ModerationCog
+            ):
+                await cog.ban_temporarily(self.target, self.channel)
+        finally:
+            await self.finish_embed(
+                "Votekick passed" if kicked else "Votekick ended",
+                f"{self.target.mention} was removed from the voice channel."
+                if kicked
+                else f"{self.target.mention} was not removed from the voice channel.",
+                Colour.green() if kicked else Colour.red(),
+            )
 
     @button(label="No", style=ButtonStyle.red)
     async def no_button(self, interaction: Interaction, _button: Button):

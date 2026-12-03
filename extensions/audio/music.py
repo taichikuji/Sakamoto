@@ -192,20 +192,20 @@ class MusicCog(commands.Cog):
             mark_app_command_failed(interaction)
             return
 
-        await interaction.response.defer()
         channel = interaction.channel
         if channel is None or not hasattr(channel, "send"):
-            await interaction.followup.send(
+            await interaction.response.send_message(
                 ":x: This command must be used in a text channel.", ephemeral=True
             )
             mark_app_command_failed(interaction)
             return
 
         if error := self.engine.play_request_error(guild_id, voice_channel):
-            await interaction.followup.send(error, ephemeral=True)
+            await interaction.response.send_message(error, ephemeral=True)
             mark_app_command_failed(interaction)
             return
 
+        await interaction.response.defer()
         was_connected = self.engine.is_connected(guild_id)
         # Connecting to Discord and resolving a YouTube stream are independent network waits.
         # Start both now so a new request only waits for the slower one.
@@ -226,10 +226,16 @@ class MusicCog(commands.Cog):
             if isinstance(voice_client, Exception):
                 raise voice_client
             if not user.voice or user.voice.channel != voice_channel:
-                if not was_connected:
-                    await self.engine.disconnect_idle(guild_id, voice_client)
                 await interaction.followup.send(
                     ":x: You changed voice channels. Try the command again.",
+                    ephemeral=True,
+                )
+                mark_app_command_failed(interaction)
+                return
+            session = self.engine.sessions.get(guild_id)
+            if session is None or session.voice_client is not voice_client:
+                await interaction.followup.send(
+                    ":x: The voice session ended. Try the command again.",
                     ephemeral=True,
                 )
                 mark_app_command_failed(interaction)
@@ -269,12 +275,13 @@ class MusicCog(commands.Cog):
 
         except Exception:
             logger.exception("Failed to retrieve audio in guild %s", guild_id)
-            if not was_connected and not isinstance(voice_client, Exception):
-                await self.engine.disconnect_idle(guild_id, voice_client)
             await interaction.followup.send(
                 ":x: Failed to retrieve audio.", ephemeral=True
             )
             mark_app_command_failed(interaction)
+        finally:
+            if not was_connected and not isinstance(voice_client, Exception):
+                await self.engine.disconnect_idle(guild_id, voice_client)
 
     def search_source(self, query: str) -> dict:
         """Resolve one complete result, or a flat playlist."""
@@ -519,7 +526,7 @@ class MusicCog(commands.Cog):
         paused = bool(session and session.voice_client.is_paused())
         sections = []
         if current is not None and current is skipped:
-            sections.append("Skipping the current track…")
+            sections.append("Current track skipped.")
         elif current:
             heading = "Paused" if paused else "Now Playing"
             sections.append(

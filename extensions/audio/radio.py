@@ -120,20 +120,20 @@ class RadioCog(
             mark_app_command_failed(interaction)
             return
 
-        await interaction.response.defer()
         channel = interaction.channel
         if channel is None or not hasattr(channel, "send"):
-            await interaction.followup.send(
+            await interaction.response.send_message(
                 ":x: This command must be used in a text channel.", ephemeral=True
             )
             mark_app_command_failed(interaction)
             return
 
         if error := self.engine.play_request_error(guild_id, voice_channel):
-            await interaction.followup.send(error, ephemeral=True)
+            await interaction.response.send_message(error, ephemeral=True)
             mark_app_command_failed(interaction)
             return
 
+        await interaction.response.defer()
         try:
             station = await self.resolve_radio_station(query)
             stream_url = await self.resolve_radio_stream_url(station.channel_id)
