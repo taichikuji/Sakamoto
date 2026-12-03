@@ -201,6 +201,87 @@ async def test_play_rechecks_voice_session_after_lookup(outcome):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("first_playable", "second_playable"), [(False, True), (False, False), (True, True)]
+)
+async def test_overlapping_play_requests_share_connection_until_both_finish(
+    monkeypatch, first_playable, second_playable
+):
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
+    voice = Mock(spec=VoiceClient)
+    voice.channel = SimpleNamespace(connect=AsyncMock(return_value=voice))
+    voice.is_connected.return_value = True
+    voice.is_playing.return_value = False
+    voice.is_paused.return_value = False
+    monkeypatch.setattr(_audio_engine, "FFmpegOpusAudio", Mock())
+    first_query = "First track" if first_playable else "https://example.test/playlist"
+    opened = asyncio.Event()
+    loading_second = asyncio.Event()
+    finish_first = asyncio.Event()
+    finish_second = asyncio.Event()
+    connect = voice.channel.connect
+
+    async def open_voice(**_kwargs):
+        opened.set()
+        return voice
+
+    connect.side_effect = open_voice
+
+    async def lookup(query):
+        if query == first_query:
+            await finish_first.wait()
+            if not first_playable:
+                return {"_type": "playlist", "entries": [{"title": "Unavailable"}]}
+        else:
+            loading_second.set()
+            await finish_second.wait()
+            if not second_playable:
+                raise ValueError("No results found")
+        return {"title": query, "url": "https://example.test/stream"}
+
+    monkeypatch.setattr(cog, "resolve_source", lookup)
+
+    def play(query):
+        interaction = SimpleNamespace(
+            guild_id=1,
+            user=Mock(spec=Member, voice=SimpleNamespace(channel=voice.channel)),
+            channel=SimpleNamespace(send=AsyncMock()),
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        return asyncio.create_task(cog.play.callback(cog, interaction, query))
+
+    requests = [play(first_query)]
+    try:
+        await asyncio.wait_for(opened.wait(), timeout=2)
+        requests.append(play("Second track"))
+        await asyncio.wait_for(loading_second.wait(), timeout=2)
+        finish_first.set()
+        await asyncio.wait_for(requests[0], timeout=2)
+        if first_playable:
+            session = cog.engine.sessions[1]
+            await cog.engine.play_next(1, session, session.playback_id)
+
+        connect.assert_awaited_once()
+        voice.disconnect.assert_not_awaited()
+
+        finish_second.set()
+        await asyncio.wait_for(requests[1], timeout=2)
+        if second_playable:
+            assert voice.play.call_count == (2 if first_playable else 1)
+            voice.disconnect.assert_not_awaited()
+        else:
+            voice.play.assert_not_called()
+            voice.disconnect.assert_awaited_once()
+            assert not cog.engine.sessions
+    finally:
+        finish_first.set()
+        finish_second.set()
+        await asyncio.gather(*requests, return_exceptions=True)
+        await cog.engine.disconnect_and_cleanup(1)
+
+
+@pytest.mark.asyncio
 async def test_queue_buttons_update_the_same_message(monkeypatch):
     cog = music.MusicCog(SimpleNamespace(add_listener=Mock(), color=0))
     voice = Mock(spec=VoiceClient)

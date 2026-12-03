@@ -206,25 +206,27 @@ class MusicCog(commands.Cog):
             return
 
         await interaction.response.defer()
-        was_connected = self.engine.is_connected(guild_id)
-        # Connecting to Discord and resolving a YouTube stream are independent network waits.
-        # Start both now so a new request only waits for the slower one.
-        voice_client, info = await gather(
-            self.engine.get_or_connect_voice_client(
+        session = None
+
+        async def reserve_session() -> None:
+            nonlocal session
+            if await self.engine.get_or_connect_voice_client(
                 guild_id, voice_channel, interaction
-            ),
-            self.resolve_source(query),
-            return_exceptions=True,
-        )
-        if voice_client is None:
-            mark_app_command_failed(interaction)
-            return
+            ):
+                session = self.engine.sessions[guild_id]
+                session.pending_requests += 1
 
         try:
-            # Delay source errors until here so the normal cleanup below can disconnect
-            # a voice client that was created while the lookup was running.
-            if isinstance(voice_client, Exception):
-                raise voice_client
+            # Start both network operations together and reserve the voice session
+            # as soon as the connection is available.
+            connection, info = await gather(
+                reserve_session(), self.resolve_source(query), return_exceptions=True
+            )
+            if isinstance(connection, Exception):
+                raise connection
+            if session is None:
+                mark_app_command_failed(interaction)
+                return
             if not user.voice or user.voice.channel != voice_channel:
                 await interaction.followup.send(
                     ":x: You changed voice channels. Try the command again.",
@@ -232,8 +234,7 @@ class MusicCog(commands.Cog):
                 )
                 mark_app_command_failed(interaction)
                 return
-            session = self.engine.sessions.get(guild_id)
-            if session is None or session.voice_client is not voice_client:
+            if self.engine.sessions.get(guild_id) is not session:
                 await interaction.followup.send(
                     ":x: The voice session ended. Try the command again.",
                     ephemeral=True,
@@ -280,8 +281,9 @@ class MusicCog(commands.Cog):
             )
             mark_app_command_failed(interaction)
         finally:
-            if not was_connected and not isinstance(voice_client, Exception):
-                await self.engine.disconnect_idle(guild_id, voice_client)
+            if session is not None:
+                session.pending_requests -= 1
+                await self.engine.disconnect_idle(guild_id, session.voice_client)
 
     def search_source(self, query: str) -> dict:
         """Resolve one complete result, or a flat playlist."""

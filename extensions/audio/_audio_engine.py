@@ -46,6 +46,7 @@ class PlaybackSession:
     current: QueueItem | None = None
     command_channel: Messageable | None = None
     playback_id: int = 0
+    pending_requests: int = 0
 
 
 class AudioEngine:
@@ -368,6 +369,7 @@ class AudioEngine:
         if (
             session is not None
             and session.voice_client is voice_client
+            and not session.pending_requests
             and session.current is None
             and not session.queue
         ):
@@ -410,7 +412,8 @@ class AudioEngine:
             await self.play_next_track_and_announce(guild_id, item)
             return
 
-        await self.disconnect_and_cleanup(guild_id)
+        session.current = None
+        await self.disconnect_idle(guild_id, session.voice_client)
 
     async def handle_voice_state_update(
         self, member: Member, before: VoiceState, after: VoiceState
