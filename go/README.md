@@ -1,45 +1,48 @@
 # Sakamoto-Go
 
-An experimental port on `go-dot`. The Python bot and its deployment remain
-unchanged. This first milestone connects to Discord and answers
-`/sakamoto-go` privately in one test server. It does not register global
-commands, play audio, or open the Python database.
+An experimental port on `go-dot`. It only registers commands in one test
+server. The Python bot, its deployment and database are untouched.
 
-## Run locally
+## Try the voice smoke test on Docker
 
-Use Go 1.27 or newer. Create a separate Discord application/bot for testing,
-install it in a test server with the bot and application command scopes, and
-set `SAKAMOTO_GO_TOKEN` to that bot's token and `SAKAMOTO_GO_GUILD_ID` to
-the test server's ID. Do not reuse the production bot's token.
+Use a separate Discord developer bot, installed in your test server with the
+bot and application command scopes. In a regular voice channel, grant it
+Connect and Speak. Stop the Python **dev** bot first if it uses the same token.
+Don't stop the production bot or reuse its token.
 
-From this directory:
+From the Go branch's repository root, on your VM:
 
-```sh
-go test ./...
-go run .
+```bash
+docker build -t sakamoto-go-smoke ./go
+export SAKAMOTO_GO_GUILD_ID=YOUR_TEST_SERVER_ID
+read -rsp 'Dev bot token: ' SAKAMOTO_GO_TOKEN; echo
+export SAKAMOTO_GO_TOKEN
+docker run --rm --name sakamoto-go-smoke -e SAKAMOTO_GO_TOKEN -e SAKAMOTO_GO_GUILD_ID sakamoto-go-smoke
+unset SAKAMOTO_GO_TOKEN
 ```
 
-In Discord, run `/sakamoto-go` and check for the private online reply. Stop
-the process with Ctrl-C. The guild command is upserted, so restarting does
-not add duplicates or replace unrelated commands.
+Wait for `Sakamoto-Go is ready`. Run `/sakamoto-go` to check the private
+reply. Join the test voice channel and run `/sakamoto-go-voice`: expect a short
+beep and then a disconnect. Run it a second time to check the bot can rejoin.
+Stop the container with Ctrl-C when finished. Do not send the token with logs.
+Neither command changes unrelated Discord commands.
 
-## Offline voice probe
+## Native builds and offline checks
 
-The bot still has no voice command. The opt-in probe wires DisGo to GoDave
-0.3.0 and requires a C toolchain and Discord's
-[libdave 1.1.0](https://github.com/discord/libdave/releases/tag/v1.1.0%2Fcpp)
-for the target architecture. Follow [GoDave's setup](https://github.com/disgoorg/godave/tree/v0.3.0#libdave-installation)
-so `pkg-config --cflags --libs dave` finds the headers and linker library,
-and the runtime loader can find `libdave.so` on Linux. The normal bot build
-and test still work without it.
+The default build has no voice or native library dependency. From this
+directory, with Go 1.27 or newer, `go test ./...` tests it and `go run .` runs
+the text-only bot with the same environment variables.
+
+The `voicesmoke` and `daveprobe` tags need a C compiler and Discord's
+[libdave 1.1.0](https://github.com/discord/libdave/releases/tag/v1.1.0%2Fcpp).
+Follow [GoDave's setup](https://github.com/disgoorg/godave/tree/v0.3.0#libdave-installation)
+so `pkg-config --cflags --libs dave` and the Linux loader find the library.
 
 ```sh
-CGO_ENABLED=1 go test -tags daveprobe -run TestOfflineDAVEVoice -v .
+CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...
+CGO_ENABLED=1 go run -tags voicesmoke .
 ```
 
-No token or Discord access is needed. The test verifies a local join request,
-native MLS key-package creation, a local Opus frame, teardown, and a fresh
-connection. It does not negotiate an encrypted media session or send audio.
-
-Next: validate voice join, playback, stop and reconnect with the separate
-test bot before adding FFmpeg, yt-dlp or a queue.
+The tests run without credentials or network calls to Discord. They check
+native DAVE session setup, audio frames, cleanup and repeated playback against
+local stand-ins. They do not prove live Discord playback.

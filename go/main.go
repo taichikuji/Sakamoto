@@ -42,14 +42,24 @@ func run(ctx context.Context, token, guild string) error {
 		return errors.New("set SAKAMOTO_GO_GUILD_ID to a test server ID")
 	}
 
-	client, err := disgo.New(token,
+	commands := []discord.SlashCommandCreate{{
+		Name:        commandName,
+		Description: "Check that the experimental Go bot is online.",
+	}}
+	voiceCommand, voiceOpts, waitForVoice := configureVoice(ctx, guildID)
+	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
 		bot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
 			if err := reply(event, guildID); err != nil {
 				slog.Warn("could not reply to Sakamoto-Go command")
 			}
 		}),
-	)
+	}
+	if voiceCommand != nil {
+		commands = append(commands, *voiceCommand)
+		opts = append(opts, voiceOpts...)
+	}
+	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")
 	}
@@ -64,14 +74,15 @@ func run(ctx context.Context, token, guild string) error {
 	if err := client.OpenGateway(startup); err != nil {
 		return fmt.Errorf("open Discord gateway: %w", err)
 	}
-	if _, err := client.Rest.CreateGuildCommand(client.ApplicationID, guildID, discord.SlashCommandCreate{
-		Name:        commandName,
-		Description: "Check that the experimental Go bot is online.",
-	}, rest.WithCtx(startup)); err != nil {
-		return fmt.Errorf("register test server command: %w", err)
+	for _, command := range commands {
+		if _, err := client.Rest.CreateGuildCommand(client.ApplicationID, guildID, command, rest.WithCtx(startup)); err != nil {
+			return fmt.Errorf("register test server command %s: %w", command.Name, err)
+		}
+		slog.Info("Registered Sakamoto-Go command", "guild_id", guildID, "command", "/"+command.Name)
 	}
-	slog.Info("Sakamoto-Go is ready", "guild_id", guildID, "command", "/"+commandName)
+	slog.Info("Sakamoto-Go is ready")
 	<-ctx.Done()
+	waitForVoice()
 	return nil
 }
 
