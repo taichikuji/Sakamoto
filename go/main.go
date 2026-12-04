@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -52,20 +53,33 @@ func run(ctx context.Context, token, guild string) error {
 	if token == "" {
 		return errors.New("set SAKAMOTO_GO_TOKEN to a separate test bot token")
 	}
-	guildID, err := snowflake.Parse(strings.TrimSpace(guild))
-	if err != nil || guildID == 0 {
-		return errors.New("set SAKAMOTO_GO_GUILD_ID to a test server ID")
+	var configured snowflake.ID
+	if guild = strings.TrimSpace(guild); guild != "" {
+		id, err := snowflake.Parse(guild)
+		if err != nil || id == 0 {
+			return errors.New("set SAKAMOTO_GO_GUILD_ID to a valid test server ID, or leave it unset")
+		}
+		configured = id
 	}
 
 	commands := []discord.SlashCommandCreate{{
 		Name:        commandName,
 		Description: "Check that the experimental Go bot is online.",
 	}}
-	voiceCommand, voiceOpts, waitForVoice := configureVoice(ctx, guildID)
+	readyGuilds := make(chan []discord.UnavailableGuild, 1)
+	var selected atomic.Uint64
+	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
+	voiceCommand, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
 	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
+		bot.WithEventListenerFunc(func(event *events.Ready) {
+			select {
+			case readyGuilds <- event.Guilds:
+			default:
+			}
+		}),
 		bot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
-			if err := reply(event, guildID); err != nil {
+			if err := reply(event, testGuild()); err != nil {
 				slog.Warn("could not reply to Sakamoto-Go command")
 			}
 		}),
@@ -89,6 +103,17 @@ func run(ctx context.Context, token, guild string) error {
 	if err := client.OpenGateway(startup); err != nil {
 		return fmt.Errorf("open Discord gateway: %w", err)
 	}
+	var guildID snowflake.ID
+	select {
+	case guilds := <-readyGuilds:
+		guildID, err = selectTestGuild(configured, guilds)
+		if err != nil {
+			return err
+		}
+	case <-startup.Done():
+		return fmt.Errorf("wait for Discord's server list: %w", startup.Err())
+	}
+	selected.Store(uint64(guildID))
 	for _, command := range commands {
 		if _, err := client.Rest.CreateGuildCommand(client.ApplicationID, guildID, command, rest.WithCtx(startup)); err != nil {
 			return fmt.Errorf("register test server command %s: %w", command.Name, err)
@@ -101,9 +126,31 @@ func run(ctx context.Context, token, guild string) error {
 	return nil
 }
 
+func selectTestGuild(configured snowflake.ID, guilds []discord.UnavailableGuild) (snowflake.ID, error) {
+	if configured != 0 {
+		for _, guild := range guilds {
+			if guild.ID == configured {
+				return configured, nil
+			}
+		}
+		return 0, errors.New("the development bot is not in the configured test server")
+	}
+	switch len(guilds) {
+	case 0:
+		return 0, errors.New("invite the development bot to your test server first")
+	case 1:
+		if guilds[0].ID != 0 {
+			return guilds[0].ID, nil
+		}
+		return 0, errors.New("Discord returned an invalid server ID")
+	default:
+		return 0, errors.New("the development bot is in multiple servers; set SAKAMOTO_GO_GUILD_ID once in your environment to select the test server")
+	}
+}
+
 func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.ID) error {
 	data, ok := event.Data.(discord.SlashCommandInteractionData)
-	if id := event.GuildID(); id == nil || *id != guildID || !ok || data.CommandName() != commandName {
+	if id := event.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || data.CommandName() != commandName {
 		return nil
 	}
 	return event.CreateMessage(discord.MessageCreate{

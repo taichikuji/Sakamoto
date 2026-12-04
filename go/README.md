@@ -16,10 +16,13 @@ From the Go branch's repository root, on your VM:
 bash go/init-docker.sh
 ```
 
-The script asks for your test server ID and separate dev bot token (hidden)
-unless `SAKAMOTO_GO_GUILD_ID` and `SAKAMOTO_GO_TOKEN` are already set. It builds
-and runs a foreground test container; Ctrl-C stops and removes it. No Python
-`.env` is read. Don't include your token in logs or chat.
+The launcher reads only `TOKEN` from the repository root's `.env`. Use the
+one you already use for the Python **dev** bot on this VM, not production.
+It builds and runs a foreground test container; Ctrl-C stops and removes it.
+If the bot is only in one server, that server is detected automatically.
+If it is in several, set `SAKAMOTO_GO_GUILD_ID` in your environment to select
+one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
+overrides the file. Don't include your token in logs or chat.
 
 Wait for `Sakamoto-Go is ready`. Run `/sakamoto-go` to check the private
 reply. Join voice and run `/sakamoto-go-voice`: expect a beep, then a
@@ -40,7 +43,7 @@ length prefix), not MP3s, URLs, or audio paths from Discord.
 
 The default build has no voice or native library dependency. From this
 directory, with Go 1.27 or newer, `go test ./...` tests it and `go run .` runs
-the text-only bot with the same environment variables.
+the text-only bot with an explicit `SAKAMOTO_GO_TOKEN` environment variable.
 
 The `voicesmoke` and `daveprobe` tags need a C compiler and Discord's
 [libdave 1.1.0](https://github.com/discord/libdave/releases/tag/v1.1.0%2Fcpp).

@@ -33,11 +33,12 @@ const voiceCommandName = "sakamoto-go-voice"
 //go:embed test-tone.opusframes
 var testTone []byte
 
-func configureVoice(ctx context.Context, guildID snowflake.ID) (*discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
+func configureVoice(ctx context.Context, testGuild func() snowflake.ID) (*discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
 	var busy sync.Mutex
 	listen := func(e *events.ApplicationCommandInteractionCreate) {
+		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if id := e.GuildID(); id == nil || *id != guildID || !ok || data.CommandName() != voiceCommandName || ctx.Err() != nil {
+		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || data.CommandName() != voiceCommandName || ctx.Err() != nil {
 			return
 		}
 		// Voice.Open needs the gateway to process state updates while it waits.

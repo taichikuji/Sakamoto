@@ -15,24 +15,24 @@ if (( $# == 1 )); then
     mount=(--mount "type=bind,source=$clip,target=/test-audio.opusframes,readonly")
 fi
 
-if [[ -z ${SAKAMOTO_GO_GUILD_ID:-} ]]; then
-    [[ -t 0 ]] || fail "Set SAKAMOTO_GO_GUILD_ID to your test server ID."
-    read -rp "Test server ID: " SAKAMOTO_GO_GUILD_ID
+token=${SAKAMOTO_GO_TOKEN:-}
+if [[ -z $token && -f $context/../.env ]]; then
+    # Read only TOKEN, without executing the dotenv file or passing other secrets.
+    token=$(awk '
+        /^[[:space:]]*(export[[:space:]]+)?TOKEN[[:space:]]*=/ {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            sub(/[[:space:]]+#.*/, "")
+            sub(/[[:space:]]*$/, "")
+            if ($0 ~ /^".*"$/ || $0 ~ /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
+            token = $0
+        }
+        END { print token }
+    ' "$context/../.env")
 fi
-id=$SAKAMOTO_GO_GUILD_ID
-[[ $id =~ ^[1-9][0-9]{0,19}$ ]] && { (( ${#id} < 20 )) || [[ $id < 18446744073709551616 ]]; } ||
-    fail "Enter a valid Discord test server ID."
+[[ $token =~ ^[A-Za-z0-9_.-]+$ && ${#token} -lt 1024 ]] ||
+    fail "Set TOKEN in the repository .env to your separate dev bot token."
 
-[[ -n ${SAKAMOTO_GO_TOKEN:-} || -t 0 ]] || fail "Set SAKAMOTO_GO_TOKEN to your separate dev bot token."
-
-# Build without passing the developer token to the Docker build process.
 image=sakamoto-go-smoke
-env -u SAKAMOTO_GO_TOKEN docker build -t "$image" "$context"
-if [[ -z ${SAKAMOTO_GO_TOKEN:-} ]]; then
-    read -rsp "Dev bot token (not production): " SAKAMOTO_GO_TOKEN
-    printf '\n'
-fi
-[[ -n ${SAKAMOTO_GO_TOKEN//[[:space:]]/} && $SAKAMOTO_GO_TOKEN != *$'\n'* && $SAKAMOTO_GO_TOKEN != *$'\r'* ]] || fail "A separate dev bot token is required."
-export SAKAMOTO_GO_GUILD_ID
+env -u TOKEN -u SAKAMOTO_GO_TOKEN docker build -t "$image" "$context"
 # Send the token over stdin, not in Docker's inspectable container config.
-exec env -u SAKAMOTO_GO_TOKEN docker run --rm -i --name "$image" --env SAKAMOTO_GO_GUILD_ID "${mount[@]}" "$image" --token-stdin <<<"$SAKAMOTO_GO_TOKEN"
+exec env -u TOKEN -u SAKAMOTO_GO_TOKEN docker run --rm -i --name "$image" --env SAKAMOTO_GO_GUILD_ID "${mount[@]}" "$image" --token-stdin <<<"$token"

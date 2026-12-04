@@ -10,12 +10,12 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 )
 
-func TestRunRequiresExplicitTestConfig(t *testing.T) {
+func TestRunRejectsInvalidTestConfig(t *testing.T) {
 	for _, tt := range []struct{ token, guild, want string }{
 		{"", "42", "SAKAMOTO_GO_TOKEN"},
-		{"fake", "", "SAKAMOTO_GO_GUILD_ID"},
 		{"fake", "not-a-server", "SAKAMOTO_GO_GUILD_ID"},
 		{"fake", "0", "SAKAMOTO_GO_GUILD_ID"},
 	} {
@@ -67,5 +67,27 @@ func TestReadDevToken(t *testing.T) {
 	}
 	if _, err := readDevToken(strings.NewReader(strings.Repeat("x", 1024))); err == nil {
 		t.Fatal("accepted oversized token input")
+	}
+}
+
+func TestSelectTestGuild(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		configured snowflake.ID
+		guilds     []discord.UnavailableGuild
+		want       snowflake.ID
+	}{
+		{name: "not installed"},
+		{name: "detect test server", guilds: []discord.UnavailableGuild{{ID: 42, Unavailable: true}}, want: 42},
+		{name: "refuse ambiguous selection", guilds: []discord.UnavailableGuild{{ID: 42}, {ID: 99}}},
+		{name: "explicit selection", configured: 99, guilds: []discord.UnavailableGuild{{ID: 42}, {ID: 99}}, want: 99},
+		{name: "configured server missing", configured: 42, guilds: []discord.UnavailableGuild{{ID: 99}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := selectTestGuild(tt.configured, tt.guilds)
+			if got != tt.want || (err == nil) != (tt.want != 0) {
+				t.Fatalf("server = %v, error = %v, want %v", got, err, tt.want)
+			}
+		})
 	}
 }
