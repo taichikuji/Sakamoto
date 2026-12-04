@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -67,16 +69,22 @@ func configureVoice(ctx context.Context, guildID snowflake.ID) (*discord.SlashCo
 				return
 			}
 
-			try, cancel := context.WithTimeout(ctx, 15*time.Second)
-			err = playTestTone(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID)
-			cancel()
+			result := "Could not read the mounted test clip. Check the bot logs."
+			audio, name, err := loadTestAudio("/test-audio.opusframes")
+			if err == nil {
+				try, cancel := context.WithTimeout(ctx, 20*time.Second)
+				err = playTestAudio(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID, audio)
+				cancel()
+				result = "Sent the " + name + " and requested disconnect."
+				if err != nil {
+					result = "Voice test failed. Check the bot logs and its Connect and Speak permissions."
+				}
+			}
 			if ctx.Err() != nil {
 				return
 			}
-			result := "Sent the test tone and requested disconnect."
 			if err != nil {
 				slog.Warn("Voice test failed", "error", err)
-				result = "Voice test failed. Check the bot logs and its Connect and Speak permissions."
 			}
 			update, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
@@ -87,7 +95,7 @@ func configureVoice(ctx context.Context, guildID snowflake.ID) (*discord.SlashCo
 		}()
 	}
 
-	return &discord.SlashCommandCreate{Name: voiceCommandName, Description: "Play a short test tone in your voice channel."}, []bot.ConfigOpt{
+	return &discord.SlashCommandCreate{Name: voiceCommandName, Description: "Play a short test clip or tone in your voice channel."}, []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
 		bot.WithVoiceManagerConfigOpts(voice.WithDaveSessionCreateFunc(golibdave.NewSession)),
@@ -106,7 +114,65 @@ func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 	}
 }
 
-func playTestTone(ctx context.Context, conn voice.Conn, channel snowflake.ID) error {
+func loadTestAudio(path string) ([]byte, string, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return testTone, "built-in beep", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	const maxBytes = 250 * (1275 + 4)
+	if !info.Mode().IsRegular() || info.Size() > maxBytes {
+		return nil, "", errors.New("test clip is not a small regular file")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, "", err
+	}
+	defer file.Close()
+	audio, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if err := validateTestAudio(audio); err != nil {
+		return nil, "", err
+	}
+	return audio, "mounted test clip", nil
+}
+
+// Validate before DisGo reads frames: its length-prefixed reader assumes trusted input.
+func validateTestAudio(audio []byte) error {
+	if len(audio) == 0 {
+		return errors.New("test clip is empty")
+	}
+	for count := 0; len(audio) > 0; count++ {
+		if count == 250 {
+			return errors.New("test clip is longer than five seconds")
+		}
+		if len(audio) < 4 {
+			return errors.New("truncated test clip frame header")
+		}
+		size := binary.LittleEndian.Uint32(audio[:4])
+		audio = audio[4:]
+		if size < 2 || size > 1275 || int(size) > len(audio) {
+			return errors.New("invalid test clip frame length")
+		}
+		toc := audio[0]
+		config := toc >> 3
+		// Code 0 is one frame per packet; its configuration defines the duration.
+		twentyMS := (config < 12 && config%4 == 1) ||
+			(config >= 12 && config < 16 && config%2 == 1) ||
+			(config >= 16 && config%4 == 3)
+		if toc&3 != 0 || !twentyMS {
+			return errors.New("test clip must use single 20 ms Opus frames")
+		}
+		audio = audio[size:]
+	}
+	return nil
+}
+
+func playTestAudio(ctx context.Context, conn voice.Conn, channel snowflake.ID, audio []byte) error {
 	defer func() {
 		leave, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -134,7 +200,7 @@ func playTestTone(ctx context.Context, conn voice.Conn, channel snowflake.ID) er
 		return fmt.Errorf("start speaking: %w", err)
 	}
 	ticks.Reset(20 * time.Millisecond)
-	frames := voice.NewOpusReader(bytes.NewReader(testTone))
+	frames := voice.NewOpusReader(bytes.NewReader(audio))
 	defer frames.Close()
 	send := func(frame []byte) error {
 		if err := waitFrame(); err != nil {
@@ -151,7 +217,7 @@ func playTestTone(ctx context.Context, conn voice.Conn, channel snowflake.ID) er
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("read test tone: %w", err)
+			return fmt.Errorf("read test audio: %w", err)
 		}
 		if err := send(frame); err != nil {
 			return err

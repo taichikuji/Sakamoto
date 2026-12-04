@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -26,10 +28,23 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx, os.Getenv("SAKAMOTO_GO_TOKEN"), os.Getenv("SAKAMOTO_GO_GUILD_ID")); err != nil {
+	token := os.Getenv("SAKAMOTO_GO_TOKEN")
+	if len(os.Args) == 2 && os.Args[1] == "--token-stdin" {
+		var err error
+		token, err = readDevToken(os.Stdin)
+		if err != nil {
+			slog.Error("Could not read the developer token from stdin")
+			os.Exit(1)
+		}
+	}
+	if err := run(ctx, token, os.Getenv("SAKAMOTO_GO_GUILD_ID")); err != nil {
 		slog.Error("Sakamoto-Go stopped", "error", err)
 		os.Exit(1)
 	}
+}
+
+func readDevToken(r io.Reader) (string, error) {
+	return bufio.NewReader(io.LimitReader(r, 1024)).ReadString('\n')
 }
 
 func run(ctx context.Context, token, guild string) error {

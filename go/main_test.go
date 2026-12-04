@@ -59,3 +59,13 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 		})
 	}
 }
+
+func TestReadDevToken(t *testing.T) {
+	got, err := readDevToken(strings.NewReader("fake-dev-token\nignored"))
+	if err != nil || got != "fake-dev-token\n" {
+		t.Fatalf("read token line: %v", err)
+	}
+	if _, err := readDevToken(strings.NewReader(strings.Repeat("x", 1024))); err == nil {
+		t.Fatal("accepted oversized token input")
+	}
+}

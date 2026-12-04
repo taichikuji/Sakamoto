@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -18,7 +20,7 @@ func TestPlayTestTone(t *testing.T) {
 	for range 2 {
 		conn := &testToneConn{ready: true}
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-		err := playTestTone(ctx, conn, 42)
+		err := playTestAudio(ctx, conn, 42, testTone)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +45,7 @@ func TestPlayTestToneClosesOnFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 			defer cancel()
-			if err := playTestTone(ctx, tt.conn, 42); !errors.Is(err, tt.want) {
+			if err := playTestAudio(ctx, tt.conn, 42, testTone); !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}
 			if !tt.conn.closed || tt.conn.udp.audio != 0 {
@@ -101,4 +103,47 @@ func (u *testToneUDP) Write(frame []byte) (int, error) {
 		u.audio++
 	}
 	return len(frame), nil
+}
+
+func TestMountedTestAudio(t *testing.T) {
+	audio, name, err := loadTestAudio("test-chime.opusframes")
+	if err != nil || name != "mounted test clip" {
+		t.Fatalf("mounted clip: %q, %v", name, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	conn := &testToneConn{ready: true}
+	if err := playTestAudio(ctx, conn, 42, audio); err != nil {
+		t.Fatal(err)
+	}
+	if conn.udp.audio != 46 || conn.udp.silence != 5 || !conn.closed {
+		t.Fatalf("unexpected mounted clip lifecycle: %+v", conn)
+	}
+	audio, name, err = loadTestAudio(filepath.Join(t.TempDir(), "absent.opusframes"))
+	if err != nil || name != "built-in beep" || !bytes.Equal(audio, testTone) {
+		t.Fatalf("built-in fallback: %q, %v", name, err)
+	}
+}
+
+func TestRejectMalformedTestAudio(t *testing.T) {
+	frame := []byte{2, 0, 0, 0, 0xfc, 0xff}
+	for name, audio := range map[string][]byte{
+		"empty":           nil,
+		"partial header":  frame[:3],
+		"partial frame":   frame[:5],
+		"oversize frame":  {0xff, 0xff, 0xff, 0xff, 0xfc},
+		"wrong duration":  {2, 0, 0, 0, 0xf4, 0xff},
+		"multi-frame":     {2, 0, 0, 0, 0xfd, 0xff},
+		"too many frames": bytes.Repeat(frame, 251),
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bad.opusframes")
+			if err := os.WriteFile(path, audio, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := loadTestAudio(path); err == nil {
+				t.Fatal("invalid clip accepted")
+			}
+		})
+	}
 }

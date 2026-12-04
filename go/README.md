@@ -13,19 +13,28 @@ Don't stop the production bot or reuse its token.
 From the Go branch's repository root, on your VM:
 
 ```bash
-docker build -t sakamoto-go-smoke ./go
-export SAKAMOTO_GO_GUILD_ID=YOUR_TEST_SERVER_ID
-read -rsp 'Dev bot token: ' SAKAMOTO_GO_TOKEN; echo
-export SAKAMOTO_GO_TOKEN
-docker run --rm --name sakamoto-go-smoke -e SAKAMOTO_GO_TOKEN -e SAKAMOTO_GO_GUILD_ID sakamoto-go-smoke
-unset SAKAMOTO_GO_TOKEN
+bash go/init-docker.sh
 ```
 
+The script asks for your test server ID and separate dev bot token (hidden)
+unless `SAKAMOTO_GO_GUILD_ID` and `SAKAMOTO_GO_TOKEN` are already set. It builds
+and runs a foreground test container; Ctrl-C stops and removes it. No Python
+`.env` is read. Don't include your token in logs or chat.
+
 Wait for `Sakamoto-Go is ready`. Run `/sakamoto-go` to check the private
-reply. Join the test voice channel and run `/sakamoto-go-voice`: expect a short
-beep and then a disconnect. Run it a second time to check the bot can rejoin.
-Stop the container with Ctrl-C when finished. Do not send the token with logs.
-Neither command changes unrelated Discord commands.
+reply. Join voice and run `/sakamoto-go-voice`: expect a beep, then a
+disconnect. Run it twice to check that the bot can rejoin.
+
+To test a mounted file instead, stop that container and start it with:
+
+```bash
+bash go/init-docker.sh go/test-chime.opusframes
+```
+
+The same voice command should play two rising notes and disconnect. Only that
+file is mounted, read-only. This smoke test accepts readable `.opusframes`
+clips up to five seconds (20 ms Opus packets with a four-byte little-endian
+length prefix), not MP3s, URLs, or audio paths from Discord.
 
 ## Native builds and offline checks
 

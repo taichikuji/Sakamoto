@@ -1,5 +1,7 @@
 # Sakamoto
 
+For the experimental Go build on this branch, see [Sakamoto-Go setup](go/README.md).
+
 Sakamoto is a self-hosted Python Discord bot inspired by the *Nichijou* character. Designed for small-to-medium communities, it combines music playback, Radio Garden stations, temporary voice lobbies, moderation, and social-link redirects.
 
 This project has come a long way. Originally called Miia-Py, then Ui-Py.
