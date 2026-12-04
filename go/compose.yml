@@ -1,0 +1,14 @@
+services:
+  bot:
+    build: .
+    image: sakamoto-go-smoke
+    command: ["--token-file"]
+    secrets:
+      - source: dev_token
+        uid: "65534"
+        gid: "65534"
+        mode: 0400
+
+secrets:
+  dev_token:
+    environment: TOKEN

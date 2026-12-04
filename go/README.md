@@ -16,9 +16,11 @@ From the Go branch's repository root, on your VM:
 bash go/init-docker.sh
 ```
 
-The launcher reads only `TOKEN` from the repository root's `.env`. Use the
+Docker Compose v2 reads the repository root's `.env` and passes only `TOKEN`
+from it as a container secret, not a container environment variable. Use the
 one you already use for the Python **dev** bot on this VM, not production.
-It builds and runs a foreground test container; Ctrl-C stops and removes it.
+The launcher builds and runs a foreground test container under the separate
+`sakamoto-go` Compose project; Ctrl-C stops and removes the container.
 If the bot is only in one server, that server is detected automatically.
 If it is in several, set `SAKAMOTO_GO_GUILD_ID` in your environment to select
 one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
