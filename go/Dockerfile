@@ -23,6 +23,7 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/dave/lib/libdave.so /usr/local/lib/
 RUN ldconfig
+COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=build /out/sakamoto-go /usr/local/bin/
 USER 65534:65534
 ENTRYPOINT ["/usr/local/bin/sakamoto-go"]

@@ -70,8 +70,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) (*discor
 				return
 			}
 
-			result := "Could not read the mounted test clip. Check the bot logs."
-			audio, name, err := loadTestAudio("/test-audio.opusframes")
+			result := "Could not prepare the mounted test clip. Check the bot logs."
+			prep, cancel := context.WithTimeout(ctx, 5*time.Second)
+			audio, name, err := loadMountedTestAudio(prep, "/test-audio")
+			cancel()
 			if err == nil {
 				try, cancel := context.WithTimeout(ctx, 20*time.Second)
 				err = playTestAudio(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID, audio)
@@ -113,6 +115,14 @@ func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 	if err := e.CreateMessage(discord.MessageCreate{Content: content, Flags: discord.MessageFlagEphemeral}, rest.WithCtx(replyCtx)); err != nil {
 		slog.Warn("Could not reply to the voice test command")
 	}
+}
+
+func loadMountedTestAudio(ctx context.Context, base string) ([]byte, string, error) {
+	audio, err := loadTestWAV(ctx, base+".wav")
+	if errors.Is(err, os.ErrNotExist) {
+		return loadTestAudio(base + ".opusframes")
+	}
+	return audio, "mounted WAV test clip", err
 }
 
 func loadTestAudio(path string) ([]byte, string, error) {

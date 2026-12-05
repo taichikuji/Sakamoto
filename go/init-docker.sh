@@ -4,7 +4,7 @@ set -euo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-(( $# <= 1 )) || fail "Usage: bash go/init-docker.sh [test.opusframes]"
+(( $# <= 1 )) || fail "Usage: bash go/init-docker.sh [test.wav|test.opusframes]"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
 context="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 dotenv="$context/../.env"
@@ -23,10 +23,14 @@ fi
 
 mount=()
 if (( $# == 1 )); then
-    [[ -f $1 && -r $1 && $1 == *.opusframes ]] || fail "Use a readable .opusframes test clip."
+    [[ -f $1 && -r $1 ]] || fail "Use a readable test clip."
+    case $1 in
+        *.wav|*.opusframes) extension=${1##*.} ;;
+        *) fail "Use a .wav or .opusframes test clip." ;;
+    esac
     clip="$(realpath -- "$1")"
     [[ $clip != *:* && $clip != *$'\n'* && $clip != *$'\r'* ]] || fail "Unsupported characters in clip path."
-    mount=(--volume "$clip:/test-audio.opusframes:ro")
+    mount=(--volume "$clip:/test-audio.$extension:ro")
 fi
 
 exec docker compose --project-name sakamoto-go --env-file "$dotenv" -f "$context/compose.yml" \

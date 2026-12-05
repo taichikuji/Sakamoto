@@ -31,16 +31,17 @@ reply, or `/info` to see uptime, server count, Go version, OS and
 architecture. Join voice and run `/sakamoto-go-voice`: expect a beep, then a
 disconnect. Run it twice to check that the bot can rejoin.
 
-To test a mounted file instead, stop that container and start it with:
+To test a regular WAV instead, stop that container and start it with:
 
 ```bash
-bash go/init-docker.sh go/test-chime.opusframes
+bash go/init-docker.sh go/test-chime.wav
 ```
 
-The same voice command should play two rising notes and disconnect. Only that
-file is mounted, read-only. This smoke test accepts readable `.opusframes`
-clips up to five seconds (20 ms Opus packets with a four-byte little-endian
-length prefix), not MP3s, URLs, or audio paths from Discord.
+The same command plays two rising notes and disconnects. The launcher
+mounts only the selected file, read-only. FFmpeg in the container converts
+the first five seconds of a WAV (up to 5 MiB) into 20 ms Opus packets. The
+existing `go/test-chime.opusframes` still works without conversion. This
+test does not accept paths or URLs from Discord.
 
 ## Native builds and offline checks
 
@@ -58,6 +59,7 @@ CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...
 CGO_ENABLED=1 go run -tags voicesmoke .
 ```
 
-The tests run without credentials or network calls to Discord. They check
+The tests run without credentials or network calls to Discord. Install FFmpeg
+with libopus to exercise the WAV conversion tests. The tests check
 native DAVE session setup, audio frames, cleanup and repeated playback against
 local stand-ins. They do not prove live Discord playback.
