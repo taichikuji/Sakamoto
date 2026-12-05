@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/disgoorg/disgo"
 	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/cache"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
@@ -43,6 +45,7 @@ func main() {
 }
 
 func run(ctx context.Context, token, guild string) error {
+	startedAt := time.Now()
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return errors.New("set SAKAMOTO_GO_TOKEN to a separate test bot token")
@@ -56,16 +59,17 @@ func run(ctx context.Context, token, guild string) error {
 		configured = id
 	}
 
-	commands := []discord.SlashCommandCreate{{
-		Name:        commandName,
-		Description: "Check that the experimental Go bot is online.",
-	}}
+	commands := []discord.SlashCommandCreate{
+		{Name: commandName, Description: "Check that the experimental Go bot is online."},
+		{Name: "info", Description: "Learn about Sakamoto and check its uptime."},
+	}
 	readyGuilds := make(chan []discord.UnavailableGuild, 1)
 	var selected atomic.Uint64
 	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
 	voiceCommand, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
 	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
+		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
 		bot.WithEventListenerFunc(func(event *events.Ready) {
 			select {
 			case readyGuilds <- event.Guilds:
@@ -73,7 +77,7 @@ func run(ctx context.Context, token, guild string) error {
 			}
 		}),
 		bot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
-			if err := reply(event, testGuild()); err != nil {
+			if err := reply(event, testGuild(), startedAt); err != nil {
 				slog.Warn("could not reply to Sakamoto-Go command")
 			}
 		}),
@@ -142,13 +146,37 @@ func selectTestGuild(configured snowflake.ID, guilds []discord.UnavailableGuild)
 	}
 }
 
-func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.ID) error {
+func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.ID, startedAt time.Time) error {
 	data, ok := event.Data.(discord.SlashCommandInteractionData)
-	if id := event.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || data.CommandName() != commandName {
+	if id := event.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok {
 		return nil
 	}
-	return event.CreateMessage(discord.MessageCreate{
-		Content: "Sakamoto-Go is online.",
-		Flags:   discord.MessageFlagEphemeral,
-	})
+	switch data.CommandName() {
+	case commandName:
+		return event.CreateMessage(discord.MessageCreate{
+			Content: "Sakamoto-Go is online.",
+			Flags:   discord.MessageFlagEphemeral,
+		})
+	case "info":
+		return event.CreateMessage(discord.MessageCreate{
+			Embeds: []discord.Embed{infoEmbed(time.Since(startedAt), event.Client().Caches.GuildsLen())},
+		})
+	default:
+		return nil
+	}
+}
+
+func infoEmbed(uptime time.Duration, servers int) discord.Embed {
+	inline := true
+	return discord.Embed{
+		Title: "Sakamoto-Go",
+		Color: 0xFF3351,
+		Fields: []discord.EmbedField{
+			{Name: "Uptime", Value: fmt.Sprintf("%dh %dm", uptime/time.Hour, uptime/time.Minute%60), Inline: &inline},
+			{Name: "Servers", Value: fmt.Sprint(servers), Inline: &inline},
+			{Name: "Runtime", Value: "Go " + strings.TrimPrefix(runtime.Version(), "go"), Inline: &inline},
+			{Name: "OS", Value: runtime.GOOS + " · " + runtime.GOARCH, Inline: &inline},
+			{Name: "Project", Value: "[GitHub](https://github.com/taichikuji/Sakamoto)", Inline: &inline},
+		},
+	}
 }

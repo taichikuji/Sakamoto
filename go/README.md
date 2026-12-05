@@ -27,7 +27,8 @@ one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
 overrides the file. Don't include your token in logs or chat.
 
 Wait for `Sakamoto-Go is ready`. Run `/sakamoto-go` to check the private
-reply. Join voice and run `/sakamoto-go-voice`: expect a beep, then a
+reply, or `/info` to see uptime, server count, Go version, OS and
+architecture. Join voice and run `/sakamoto-go-voice`: expect a beep, then a
 disconnect. Run it twice to check that the bot can rejoin.
 
 To test a mounted file instead, stop that container and start it with:
