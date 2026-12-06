@@ -33,12 +33,21 @@ const voiceCommandName = "sakamoto-go-voice"
 //go:embed test-tone.opusframes
 var testTone []byte
 
-func configureVoice(ctx context.Context, testGuild func() snowflake.ID) (*discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
+func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
 	var busy sync.Mutex
+	var radio radioSession
 	listen := func(e *events.ApplicationCommandInteractionCreate) {
 		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || data.CommandName() != voiceCommandName || ctx.Err() != nil {
+		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
+			return
+		}
+		switch data.CommandName() {
+		case "radio":
+			go radio.handle(ctx, e, guildID, data.SubCommandName, &busy)
+			return
+		case voiceCommandName:
+		default:
 			return
 		}
 		// Voice.Open needs the gateway to process state updates while it waits.
@@ -98,7 +107,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) (*discor
 		}()
 	}
 
-	return &discord.SlashCommandCreate{Name: voiceCommandName, Description: "Play a short test clip or tone in your voice channel."}, []bot.ConfigOpt{
+	return []discord.SlashCommandCreate{
+		{Name: voiceCommandName, Description: "Play a short test clip or tone in your voice channel."},
+		radioCommand(),
+	}, []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
 		bot.WithVoiceManagerConfigOpts(voice.WithDaveSessionCreateFunc(golibdave.NewSession)),
@@ -169,13 +181,7 @@ func validateTestAudio(audio []byte) error {
 		if size < 2 || size > 1275 || int(size) > len(audio) {
 			return errors.New("invalid test clip frame length")
 		}
-		toc := audio[0]
-		config := toc >> 3
-		// Code 0 is one frame per packet; its configuration defines the duration.
-		twentyMS := (config < 12 && config%4 == 1) ||
-			(config >= 12 && config < 16 && config%2 == 1) ||
-			(config >= 16 && config%4 == 3)
-		if toc&3 != 0 || !twentyMS {
+		if !isOpus20ms(audio[:size]) {
 			return errors.New("test clip must use single 20 ms Opus frames")
 		}
 		audio = audio[size:]
@@ -183,13 +189,31 @@ func validateTestAudio(audio []byte) error {
 	return nil
 }
 
+func isOpus20ms(packet []byte) bool {
+	if len(packet) < 2 || len(packet) > 1275 || packet[0]&3 != 0 {
+		return false
+	}
+	config := packet[0] >> 3
+	return (config < 12 && config%4 == 1) ||
+		(config >= 12 && config < 16 && config%2 == 1) ||
+		(config >= 16 && config%4 == 3)
+}
+
 func playTestAudio(ctx context.Context, conn voice.Conn, channel snowflake.ID, audio []byte) error {
+	frames := voice.NewOpusReader(bytes.NewReader(audio))
+	defer frames.Close()
+	return playVoiceFrames(ctx, conn, channel, frames.ProvideOpusFrame, nil)
+}
+
+func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID, next func() ([]byte, error), started func()) error {
 	defer func() {
 		leave, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		conn.Close(leave)
 	}()
-	if err := conn.Open(ctx, channel, false, true); err != nil {
+	join, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := conn.Open(join, channel, false, true); err != nil {
 		return fmt.Errorf("join voice: %w", err)
 	}
 	ticks := time.NewTicker(20 * time.Millisecond)
@@ -203,35 +227,40 @@ func playTestAudio(ctx context.Context, conn voice.Conn, channel snowflake.ID, a
 		}
 	}
 	for !conn.DAVE().Ready() {
-		if err := waitFrame(); err != nil {
-			return fmt.Errorf("wait for DAVE encryption: %w", err)
+		select {
+		case <-join.Done():
+			return fmt.Errorf("wait for DAVE encryption: %w", join.Err())
+		case <-ticks.C:
 		}
 	}
-	if err := conn.SetSpeaking(ctx, voice.SpeakingFlagMicrophone); err != nil {
+	if err := conn.SetSpeaking(join, voice.SpeakingFlagMicrophone); err != nil {
 		return fmt.Errorf("start speaking: %w", err)
 	}
+	cancel()
 	ticks.Reset(20 * time.Millisecond)
-	frames := voice.NewOpusReader(bytes.NewReader(audio))
-	defer frames.Close()
 	send := func(frame []byte) error {
 		if err := waitFrame(); err != nil {
 			return err
 		}
 		if _, err := conn.UDP().Write(frame); err != nil {
-			return fmt.Errorf("write test audio: %w", err)
+			return fmt.Errorf("write voice audio: %w", err)
 		}
 		return nil
 	}
 	for {
-		frame, err := frames.ProvideOpusFrame()
+		frame, err := next()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("read test audio: %w", err)
+			return fmt.Errorf("read voice audio: %w", err)
 		}
 		if err := send(frame); err != nil {
 			return err
+		}
+		if started != nil {
+			started()
+			started = nil
 		}
 	}
 	for range 5 {

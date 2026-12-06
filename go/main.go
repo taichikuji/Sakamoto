@@ -66,7 +66,7 @@ func run(ctx context.Context, token, guild string) error {
 	readyGuilds := make(chan []discord.UnavailableGuild, 1)
 	var selected atomic.Uint64
 	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
-	voiceCommand, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
+	voiceCommands, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
 	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
@@ -82,10 +82,8 @@ func run(ctx context.Context, token, guild string) error {
 			}
 		}),
 	}
-	if voiceCommand != nil {
-		commands = append(commands, *voiceCommand)
-		opts = append(opts, voiceOpts...)
-	}
+	commands = append(commands, voiceCommands...)
+	opts = append(opts, voiceOpts...)
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")

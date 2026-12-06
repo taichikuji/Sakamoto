@@ -43,6 +43,15 @@ the first five seconds of a WAV (up to 5 MiB) into 20 ms Opus packets. The
 existing `go/test-chime.opusframes` still works without conversion. This
 test does not accept paths or URLs from Discord.
 
+## Try live radio
+
+With the same launcher and developer token, join a voice channel and run
+`/radio play`. The current preview plays one built-in live station,
+[Radio Paradise](https://www8.radioparadise.com/rp3.php?file=links&name=Listen).
+Use `/radio stop` from the same voice channel to disconnect. The voice test
+and radio cannot run at the same time. Radio Garden search, shuffle and
+queues are not part of this first slice.
+
 ## Native builds and offline checks
 
 The default build has no voice or native library dependency. From this
