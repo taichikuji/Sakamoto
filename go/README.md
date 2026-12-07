@@ -46,11 +46,10 @@ test does not accept paths or URLs from Discord.
 ## Try live radio
 
 With the same launcher and developer token, join a voice channel and run
-`/radio play`. The current preview plays one built-in live station,
-[Radio Paradise](https://www8.radioparadise.com/rp3.php?file=links&name=Listen).
-Use `/radio stop` from the same voice channel to disconnect. The voice test
-and radio cannot run at the same time. Radio Garden search, shuffle and
-queues are not part of this first slice.
+`/radio search query:BBC Radio 6 Music`. It plays the first station match from
+Radio Garden. Use `/radio stop` from the same voice channel to disconnect.
+The voice test and radio cannot run at the same time. Autocomplete, random
+station selection and queues are not part of this slice.
 
 ## Native builds and offline checks
 

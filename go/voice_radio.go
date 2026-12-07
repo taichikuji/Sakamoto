@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,13 +22,14 @@ import (
 )
 
 const radioURL = "https://stream-uk1.radioparadise.com/mp3-128"
-const radioName = "Radio Paradise"
 
 func radioCommand() discord.SlashCommandCreate {
 	return discord.SlashCommandCreate{
 		Name: "radio", Description: "Listen to live radio.",
 		Options: []discord.ApplicationCommandOption{
-			discord.ApplicationCommandOptionSubCommand{Name: "play", Description: "Play Radio Paradise in your voice channel."},
+			discord.ApplicationCommandOptionSubCommand{Name: "search", Description: "Search Radio Garden and play the first matching station.", Options: []discord.ApplicationCommandOption{
+				discord.ApplicationCommandOptionString{Name: "query", Description: "Station name to search for.", Required: true},
+			}},
 			discord.ApplicationCommandOptionSubCommand{Name: "stop", Description: "Stop the radio in your voice channel."},
 		},
 	}
@@ -40,8 +42,8 @@ type radioSession struct {
 	cancel  context.CancelFunc
 }
 
-func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, action *string, busy *sync.Mutex) {
-	if ctx.Err() != nil || action == nil {
+func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, busy *sync.Mutex) {
+	if ctx.Err() != nil || data.SubCommandName == nil {
 		return
 	}
 	client := e.Client()
@@ -51,7 +53,7 @@ func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandI
 		return
 	}
 	channel := *state.ChannelID
-	switch *action {
+	switch *data.SubCommandName {
 	case "stop":
 		s.Lock()
 		msg := "No radio is playing in your voice channel."
@@ -62,8 +64,13 @@ func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandI
 		s.Unlock()
 		voiceReply(ctx, e, msg)
 		return
-	case "play":
+	case "search":
 	default:
+		return
+	}
+	query := strings.TrimSpace(data.String("query"))
+	if len([]rune(query)) < 2 || len([]rune(query)) > 100 {
+		voiceReply(ctx, e, "Enter a station name between 2 and 100 characters.")
 		return
 	}
 	c, ok := client.Caches.Channel(channel)
@@ -101,13 +108,33 @@ func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandI
 		reply, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		if _, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(),
-			discord.MessageUpdate{Content: &msg}, rest.WithCtx(reply)); err != nil && ctx.Err() == nil {
+			discord.MessageUpdate{Content: &msg, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply)); err != nil && ctx.Err() == nil {
 			slog.Warn("Could not update the radio reply")
 		}
 	}
 
+	title, stream, err := searchRadioGarden(listen, gardenSearchClient, radioGardenAPI, query)
+	if err != nil {
+		switch {
+		case listen.Err() != nil:
+			update("Radio start cancelled.")
+		case errors.Is(err, errStationNotFound):
+			update("No Radio Garden station found. Try a more specific name.")
+		default:
+			slog.Warn("Radio Garden search failed", "error", err)
+			update("Could not search Radio Garden. Try again later.")
+		}
+		return
+	}
+	title = strings.Join(strings.Fields(title), " ")
+	if chars := []rune(title); len(chars) > 120 {
+		title = string(chars[:120])
+	}
+	title = strings.NewReplacer("\\", "\\\\", "*", "\\*", "_", "\\_", "`", "\\`", "~", "\\~", "<", "\\<", ">", "\\>", "|", "\\|").Replace(title)
+	streamClient := gardenStreamClient()
+	defer streamClient.CloseIdleConnections()
 	started := false
-	err = playRadio(listen, radioURL, func() (voice.Conn, error) {
+	err = playRadio(listen, streamClient, stream, func() (voice.Conn, error) {
 		state, ok := client.Caches.VoiceState(guild, e.User().ID)
 		if !ok || state.ChannelID == nil || *state.ChannelID != channel {
 			return nil, errors.New("requester left the voice channel")
@@ -115,7 +142,7 @@ func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandI
 		return client.VoiceManager.CreateConn(guild), nil
 	}, channel, func() {
 		started = true
-		go update("Now playing: " + radioName + ". Use /radio stop to disconnect.")
+		go update("Now playing: " + title + ". Use /radio stop to disconnect.")
 	})
 	if err != nil && listen.Err() == nil {
 		slog.Warn("Radio playback ended", "error", err)
@@ -129,7 +156,7 @@ func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandI
 	}
 }
 
-func playRadio(ctx context.Context, streamURL string, connection func() (voice.Conn, error), channel snowflake.ID, started func()) error {
+func playRadio(ctx context.Context, client *http.Client, streamURL string, connection func() (voice.Conn, error), channel snowflake.ID, started func()) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Limit both startup and an ongoing stall without putting a short total
@@ -137,11 +164,6 @@ func playRadio(ctx context.Context, streamURL string, connection func() (voice.C
 	watchdog := time.AfterFunc(20*time.Second, cancel)
 	defer watchdog.Stop()
 
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
 	if err != nil {
 		return err
@@ -155,9 +177,9 @@ func playRadio(ctx context.Context, streamURL string, connection func() (voice.C
 		return fmt.Errorf("radio stream returned HTTP %d", res.StatusCode)
 	}
 
-	// Only the built-in station is fetched. FFmpeg never gets a network URL.
+	// FFmpeg decodes audio bytes only; it never receives a network URL.
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error",
-		"-protocol_whitelist", "pipe", "-f", "mp3", "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
+		"-protocol_whitelist", "pipe", "-format_whitelist", "mp3,aac,ogg,flac,wav", "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
 		"-ac", "2", "-ar", "48000", "-c:a", "libopus", "-frame_duration", "20",
 		"-page_duration", "100000", "-f", "ogg", "pipe:1")
 	cmd.Stdin = res.Body

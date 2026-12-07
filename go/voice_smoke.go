@@ -44,7 +44,7 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 		}
 		switch data.CommandName() {
 		case "radio":
-			go radio.handle(ctx, e, guildID, data.SubCommandName, &busy)
+			go radio.handle(ctx, e, guildID, data, &busy)
 			return
 		case voiceCommandName:
 		default:
