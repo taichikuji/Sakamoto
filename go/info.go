@@ -26,11 +26,14 @@ func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.
 		if err == nil {
 			slog.Info("Replied to Sakamoto-Go test command", "guild_id", guildID)
 		}
+		trackCommand(event).finish(err == nil)
 		return err
 	case "info":
-		return event.CreateMessage(discord.MessageCreate{
+		err := event.CreateMessage(discord.MessageCreate{
 			Embeds: []discord.Embed{infoEmbed(time.Since(startedAt), event.Client().Caches.GuildsLen())},
 		})
+		trackCommand(event).finish(err == nil)
+		return err
 	default:
 		return nil
 	}

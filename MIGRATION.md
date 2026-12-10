@@ -24,6 +24,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
 | `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
 | `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
+| `/analytics`, SQLite development state | Python-generated report cases, persistence/restart, 90-day UTC retention, concurrent recording/dedup and privacy schema pass | pending real report | owner-only report; no production DB was opened |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -34,7 +35,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
-- [ ] `/analytics`: owner-only aggregate command outcomes.
+- [ ] `/analytics`: owner-only private report, actual aggregate outcomes, UTC retention (90 days), default 30/range 1–90, no user/guild IDs. T pass including restart/race; D/U pending.
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.
 - [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.

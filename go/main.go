@@ -64,6 +64,21 @@ func run(ctx context.Context, token, guild string) error {
 		}
 		configured = id
 	}
+	owners := &applicationOwners{}
+	db, dbErr := openMigrationDatabase("data/sakamoto-go.sqlite")
+	var stats *analyticsStore
+	if dbErr != nil {
+		slog.Warn("Development database unavailable; persistence features disabled")
+	} else {
+		defer db.Close()
+		stats, dbErr = newAnalytics(db)
+		if dbErr != nil {
+			slog.Warn("Command analytics unavailable")
+		} else {
+			activeAnalytics.Store(stats)
+			defer func() { activeAnalytics.Store(nil); stats.close() }()
+		}
+	}
 
 	commands := []discord.SlashCommandCreate{
 		{Name: commandName, Description: "Check that the experimental Go bot is online."},
@@ -92,10 +107,16 @@ func run(ctx context.Context, token, guild string) error {
 	commands = append(commands, helpCommand())
 	commands = append(commands, clearCommand())
 	commands = append(commands, operationCommands()...)
+	if stats != nil {
+		commands = append(commands, analyticsCommand())
+	}
 	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands })...)
 	opts = append(opts, voiceOpts...)
 	opts = append(opts, configureClear(ctx, testGuild))
-	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, &applicationOwners{}))
+	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, owners))
+	if stats != nil {
+		opts = append(opts, configureAnalytics(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners, stats))
+	}
 	opts = append(opts, configureRedirect(ctx, testGuild)...)
 	client, err := disgo.New(token, opts...)
 	if err != nil {

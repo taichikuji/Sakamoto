@@ -27,6 +27,12 @@ If it is in several, set `SAKAMOTO_GO_GUILD_ID` in your environment to select
 one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
 overrides the file. Don't include your token in logs or chat.
 
+Development SQLite state lives in `data/sakamoto-go.sqlite` inside the separate
+Compose `development_data` volume. Stopping/removing test containers preserves
+it. Python's database is not mounted. Owner `/analytics` reports only aggregate
+command outcomes with 90-day UTC retention, and `/sync` targets this test guild
+only. Test coverage and remaining human checks are tracked in `MIGRATION.md`.
+
 Wait for `Sakamoto-Go is ready`, then run `/sakamoto-go` in the test server.
 Expect the private reply `Sakamoto-Go is online.` and the container log
 `Replied to Sakamoto-Go test command`. Stop with Ctrl-C: expect

@@ -124,7 +124,9 @@ func configureClear(ctx context.Context, guild func() snowflake.ID) bot.ConfigOp
 		if !ok || data.CommandName() != "clear" || e.GuildID() == nil || *e.GuildID() != guild() || ctx.Err() != nil {
 			return
 		}
+		outcome := trackCommand(e)
 		reply := func(text string) {
+			outcome.finish(false)
 			_ = e.CreateMessage(discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}})
 		}
 		member := e.Member()
@@ -155,6 +157,7 @@ func configureClear(ctx context.Context, guild func() snowflake.ID) bot.ConfigOp
 			return
 		}
 		go func() {
+			defer outcome.finish(false)
 			work, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			defer cancel()
 			if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
@@ -171,7 +174,8 @@ func configureClear(ctx context.Context, guild func() snowflake.ID) bot.ConfigOp
 			}
 			update, stop := context.WithTimeout(ctx, 5*time.Second)
 			defer stop()
-			_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
+			_, replyErr := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
+			outcome.finish(err == nil && replyErr == nil)
 		}()
 	})
 }

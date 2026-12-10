@@ -27,6 +27,8 @@ RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke -o /out/sakamoto-go .
 
 FROM debian:trixie-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /app/data && chown 65534:65534 /app/data
+WORKDIR /app
 USER 65534:65534
 ENTRYPOINT ["/usr/local/bin/sakamoto-go"]
 

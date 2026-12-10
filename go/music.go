@@ -36,32 +36,35 @@ func directAudioURL(query string) (*url.URL, error) {
 }
 
 func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, session *voiceTestSession) {
+	outcome := trackCommand(e)
+	privateError := func(message string) { outcome.finish(false); voiceReply(ctx, e, message) }
 	if data.CommandName() == "play" && strings.TrimSpace(data.String("query")) == "" {
-		voiceReply(ctx, e, ":x: You must provide a search term or URL.")
+		privateError(":x: You must provide a search term or URL.")
 		return
 	}
 	client := e.Client()
 	state, ok := client.Caches.VoiceState(guild, e.User().ID)
 	if !ok || state.ChannelID == nil {
-		voiceReply(ctx, e, ":x: You need to be in a voice channel to use this command.")
+		privateError(":x: You need to be in a voice channel to use this command.")
 		return
 	}
 	channel := *state.ChannelID
 	if data.CommandName() == "stop" {
 		active, done := session.current()
 		if active == 0 {
-			voiceReply(ctx, e, ":x: The bot is not connected to a voice channel.")
+			privateError(":x: The bot is not connected to a voice channel.")
 			return
 		}
 		if active != channel {
-			voiceReply(ctx, e, ":x: You must be in the same voice channel as the bot to use this command.")
+			privateError(":x: You must be in the same voice channel as the bot to use this command.")
 			return
 		}
 		if !session.stopIfCurrent(channel, done) {
-			voiceReply(ctx, e, ":x: The voice session ended. Try the command again.")
+			privateError(":x: The voice session ended. Try the command again.")
 			return
 		}
 		go func() {
+			defer outcome.finish(false)
 			ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 			err := e.DeferCreateMessage(false, rest.WithCtx(ack))
 			cancel()
@@ -71,7 +74,8 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			select {
 			case <-done:
 				message := ":stop_button: Stopped and disconnected."
-				_, _ = client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(ctx))
+				_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(ctx))
+				outcome.finish(err == nil)
 			case <-ctx.Done():
 			}
 		}()
@@ -79,12 +83,12 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 	}
 	u, err := directAudioURL(data.String("query"))
 	if err != nil {
-		voiceReply(ctx, e, ":x: This preview accepts a direct HTTP(S) audio URL; search and provider pages are still pending.")
+		privateError(":x: This preview accepts a direct HTTP(S) audio URL; search and provider pages are still pending.")
 		return
 	}
 	c, ok := client.Caches.Channel(channel)
 	if !ok || c.Type() != discord.ChannelTypeGuildVoice {
-		voiceReply(ctx, e, ":x: Join a regular voice channel. Stage playback is still pending.")
+		privateError(":x: Join a regular voice channel. Stage playback is still pending.")
 		return
 	}
 	play, accepted := session.begin(ctx, channel)
@@ -94,10 +98,11 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		if active != channel {
 			message = ":x: I am already playing in another voice channel."
 		}
-		voiceReply(ctx, e, message)
+		privateError(message)
 		return
 	}
 	go func() {
+		defer outcome.finish(false)
 		defer session.end(play)
 		ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 		err := e.DeferCreateMessage(false, rest.WithCtx(ack))
@@ -106,6 +111,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			return
 		}
 		started := false
+		var announcementDone <-chan struct{}
 		httpClient := streamHTTPClient()
 		defer httpClient.CloseIdleConnections()
 		err = playAudioURL(play, httpClient, u.String(), func() (voice.Conn, error) {
@@ -128,10 +134,19 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 				title = "audio"
 			}
 			message := ":notes: Now playing: **" + title + "**"
-			update, cancel := context.WithTimeout(ctx, 3*time.Second)
-			defer cancel()
-			_, _ = client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
+			done := make(chan struct{})
+			announcementDone = done
+			go func() {
+				defer close(done)
+				update, cancel := context.WithTimeout(play, 3*time.Second)
+				defer cancel()
+				_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
+				outcome.finish(err == nil)
+			}()
 		})
+		if announcementDone != nil {
+			<-announcementDone
+		}
 		if err != nil && play.Err() == nil {
 			slog.Warn("Direct audio playback failed", "started", started)
 			failure, cancel := context.WithTimeout(ctx, 3*time.Second)

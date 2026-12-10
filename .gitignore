@@ -9,6 +9,7 @@ dist/
 .env
 config.py
 data/*.sqlite*
+go/data/*.sqlite*
 functions_preview/
 .vscode/
 .agents/

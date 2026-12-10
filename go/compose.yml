@@ -5,6 +5,8 @@ services:
       target: ${SAKAMOTO_GO_DOCKER_TARGET:-text}
     image: sakamoto-go-migration
     command: ["--token-file"]
+    volumes:
+      - development_data:/app/data
     secrets:
       - source: dev_token
         uid: "65534"
@@ -14,3 +16,6 @@ services:
 secrets:
   dev_token:
     environment: TOKEN
+
+volumes:
+  development_data:

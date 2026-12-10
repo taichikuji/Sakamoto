@@ -176,6 +176,8 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 				return
 			}
 			catalog, err := helpCatalog(commands())
+			outcome := trackCommand(e)
+			defer outcome.finish(false)
 			if err != nil {
 				_ = e.CreateMessage(discord.MessageCreate{Content: "Could not read command metadata.", Flags: discord.MessageFlagEphemeral})
 				return
@@ -184,17 +186,17 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 			if present {
 				for _, entry := range walkHelp(catalog, "") {
 					if entry.Name == normalizeCommand(name) {
-						_ = e.CreateMessage(discord.MessageCreate{Embeds: []discord.Embed{helpDetail(entry)}, Flags: discord.MessageFlagEphemeral})
+						outcome.finish(e.CreateMessage(discord.MessageCreate{Embeds: []discord.Embed{helpDetail(entry)}, Flags: discord.MessageFlagEphemeral}) == nil)
 						return
 					}
 				}
-				_ = e.CreateMessage(discord.MessageCreate{Content: fmt.Sprintf("Command `%s` not found.", strings.ReplaceAll(name, "`", "\\`")), Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}})
+				outcome.finish(e.CreateMessage(discord.MessageCreate{Content: fmt.Sprintf("Command `%s` not found.", strings.ReplaceAll(name, "`", "\\`")), Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}) == nil)
 				return
 			}
 			pages := helpOverview(catalog)
 			message := discord.MessageCreate{Embeds: pages[:1]}
 			if len(pages) == 1 {
-				_ = e.CreateMessage(message)
+				outcome.finish(e.CreateMessage(message) == nil)
 				return
 			}
 			key := "help:" + e.ID().String()
@@ -215,7 +217,9 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 				_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Components: &components}, rest.WithCtx(update))
 			})
 			mu.Unlock()
-			if e.CreateMessage(message) != nil {
+			err = e.CreateMessage(message)
+			outcome.finish(err == nil)
+			if err != nil {
 				mu.Lock()
 				view.timer.Stop()
 				delete(views, key)

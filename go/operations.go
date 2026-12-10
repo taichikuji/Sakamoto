@@ -84,6 +84,8 @@ func configureOperations(ctx context.Context, shutdown context.CancelFunc, guild
 			return
 		}
 		go func() {
+			outcome := trackCommand(e)
+			defer outcome.finish(false)
 			work, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
 			if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
@@ -108,6 +110,7 @@ func configureOperations(ctx context.Context, shutdown context.CancelFunc, guild
 				}
 			}
 			_, replyErr := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
+			outcome.finish(replyErr == nil && err == nil && allowed)
 			if replyErr == nil && err == nil && allowed && data.CommandName() == "shutdown" {
 				shutdown()
 			}
