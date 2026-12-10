@@ -1,0 +1,116 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
+)
+
+type applicationAPI interface {
+	GetCurrentApplication(...rest.RequestOpt) (*discord.Application, error)
+}
+type applicationOwners struct {
+	mu  sync.Mutex
+	ids map[snowflake.ID]bool
+}
+
+func ownerIDs(app *discord.Application) map[snowflake.ID]bool {
+	ids := make(map[snowflake.ID]bool)
+	if app == nil {
+		return ids
+	}
+	if app.Team != nil {
+		for _, member := range app.Team.Members {
+			if member.Role == discord.TeamRoleAdmin || member.Role == discord.TeamRoleDeveloper {
+				ids[member.User.ID] = true
+			}
+		}
+	} else if app.Owner != nil {
+		ids[app.Owner.ID] = true
+	}
+	return ids
+}
+
+func (o *applicationOwners) allowed(ctx context.Context, api applicationAPI, user snowflake.ID) (bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.ids == nil {
+		app, err := api.GetCurrentApplication(rest.WithCtx(ctx))
+		if err != nil {
+			return false, err
+		}
+		o.ids = ownerIDs(app)
+	}
+	return user != 0 && o.ids[user], nil
+}
+
+func operationCommands() []discord.SlashCommandCreate {
+	return []discord.SlashCommandCreate{
+		{Name: "shutdown", Description: "Shuts down the bot gracefully (Bot Owner Only)."},
+		{Name: "sync", Description: "Sync application commands to the test guild (Bot Owner Only)."},
+	}
+}
+
+type guildCommandAPI interface {
+	SetGuildCommands(snowflake.ID, snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
+}
+
+func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) (string, error) {
+	if application == 0 || guild == 0 {
+		return "", fmt.Errorf("test application and guild are required")
+	}
+	creates := make([]discord.ApplicationCommandCreate, len(commands))
+	for i, command := range commands {
+		creates[i] = command
+	}
+	synced, err := api.SetGuildCommands(application, guild, creates, rest.WithCtx(ctx))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Synced %d commands guild %s.\n\n**Note:** Restart Discord client to see changes.", len(synced), guild), nil
+}
+
+func configureOperations(ctx context.Context, shutdown context.CancelFunc, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) bot.ConfigOpt {
+	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+		data, ok := e.Data.(discord.SlashCommandInteractionData)
+		if !ok || (data.CommandName() != "shutdown" && data.CommandName() != "sync") || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+			return
+		}
+		go func() {
+			work, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
+				return
+			}
+			allowed, err := owners.allowed(work, e.Client().Rest, e.User().ID)
+			message := ":x: Only the bot owner can run this command."
+			if err != nil {
+				message = ":x: Could not verify the bot owner. Try again later."
+			} else if allowed {
+				if data.CommandName() == "sync" {
+					message, err = syncTestGuild(work, e.Client().Rest, e.ApplicationID(), guild(), commands())
+					if err != nil {
+						message = "Failed to sync the test guild. Try again later."
+					}
+				} else {
+					name := "Sakamoto-Go"
+					if user, ok := e.Client().Caches.SelfUser(); ok {
+						name = user.Username
+					}
+					message = ":wave: Shutting down " + name + "..."
+				}
+			}
+			_, replyErr := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
+			if replyErr == nil && err == nil && allowed && data.CommandName() == "shutdown" {
+				shutdown()
+			}
+		}()
+	})
+}

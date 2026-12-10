@@ -23,6 +23,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
 | Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
 | `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
+| `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -30,6 +31,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [x] `/info`: public project/uptime/runtime/platform embed, without owner/moderator restrictions. Accepted 2026-12-10: existing implementation retained; focused parity tests and real development-bot response passed in Linux ARM64.
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
+- [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
 - [ ] `/analytics`: owner-only aggregate command outcomes.
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.

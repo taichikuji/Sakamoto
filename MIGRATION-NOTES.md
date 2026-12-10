@@ -76,6 +76,11 @@
 - Real API calls are behind a three-method boundary used by simulations. Recent messages bulk-delete only when at least two; single/older-than-14-day messages delete individually. Partial failure never reports full success. A cancellation/10-minute ceiling bounds scans; root cancellation stops work. Mentions are suppressed.
 - Default tests/vet/race passed using simulated histories/deletions: missing permissions, 100-message pagination, system-message exclusion, old/recent split, partial failure, amount validation and cancellation before side effects. No Discord messages were deleted. Human moderation effects are intentionally not used as migration tests.
 
+### Owner shutdown and sync
+
+- Read pinned `core/shutdown.py`, `core/sync.py`, shared owner helper and owner-permission tests. Verified discord.py's owner rule: single app owner, or team admin/developer; guild administrators and read-only team members are not bot owners. Successful owner lookup is cached/coalesced, failures retry later. Default tests/vet/race pass with simulated application metadata and command-sync API.
+- Replies remain private. `/shutdown` uses the bot's real cached name and cancels the same lifecycle as SIGTERM only after acknowledgement succeeds. `/sync` has no global REST path: it replaces commands only for the selected test guild; this deliberate restriction follows the migration authorization. Real command invocation remains U pending; neither owner command was invoked against Discord during tests.
+
 ## Remaining gates
 
 - The base and `/info` are accepted. The voice gate above is open; other features remain unchecked. Permission overrides configured externally in Discord were not exercised; the voice network-outage failure is recorded above.

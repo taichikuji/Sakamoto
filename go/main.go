@@ -49,6 +49,8 @@ func main() {
 }
 
 func run(ctx context.Context, token, guild string) error {
+	ctx, shutdown := context.WithCancel(ctx)
+	defer shutdown()
 	startedAt := time.Now()
 	token = strings.TrimSpace(token)
 	if token == "" {
@@ -89,9 +91,11 @@ func run(ctx context.Context, token, guild string) error {
 	commands = append(commands, voiceCommands...)
 	commands = append(commands, helpCommand())
 	commands = append(commands, clearCommand())
+	commands = append(commands, operationCommands()...)
 	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands })...)
 	opts = append(opts, voiceOpts...)
 	opts = append(opts, configureClear(ctx, testGuild))
+	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, &applicationOwners{}))
 	opts = append(opts, configureRedirect(ctx, testGuild)...)
 	client, err := disgo.New(token, opts...)
 	if err != nil {
