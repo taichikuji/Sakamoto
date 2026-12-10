@@ -19,3 +19,15 @@ Inspect the code and tests you will change. Read `CONTEXT.md` for behavior and m
 ## Verify
 
 Run focused tests for changed behavior, including audio tests for music or audio changes. Run the full suite for changes that affect shared behavior.
+
+## Go migration
+
+- Work on `go-migration`; keep Python `main`, production deployment, credentials, and data untouched. Do not mix changes from another worktree. Commit or push only when asked.
+- Use `MIGRATION.md` for pinned source SHAs, acceptance criteria, and progress; record decisions, results, blockers, and Python bugs in `MIGRATION-NOTES.md`.
+- Before each slice, read only its Python implementation and tests at the pinned baseline. Define inputs, replies and visibility, permissions, errors, state, and cleanup before porting. Document known bugs instead of copying them.
+- Reuse working Go code and DisGo. Keep optional integrations isolated; add no architecture or dependencies for future slices.
+- Use only the development token and selected test guild. Never register global commands during migration. The default container is text-only; inherited voice/radio experiments are not proof of parity.
+- From `go/`, run `gofmt -w` on changed Go files, `go test ./...`, and `go vet ./...`. Run `go test -race ./...` for shared-state changes. For native voice checks, also run `CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...` as documented in `go/README.md`.
+- Validate startup, an actual command, and clean shutdown in Linux ARM64 with Discord before accepting the base. Do not advance while a required check is missing.
+- Before queue/YouTube work, prove sustained local-track playback with real DAVE in Discord on ARM64, recovery after connection loss without a duplicate player, and process/connection cleanup on stop. A beep, mocks, or cross-compilation do not pass this gate.
+- Every background operation needs cancellation and an exit path; stale callbacks must not affect a replacement session. Verify concurrency when a slice introduces shared state.

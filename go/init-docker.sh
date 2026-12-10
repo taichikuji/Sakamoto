@@ -22,7 +22,9 @@ if [[ -n ${SAKAMOTO_GO_GUILD_ID:-} ]]; then
 fi
 
 mount=()
+export SAKAMOTO_GO_DOCKER_TARGET=text
 if (( $# == 1 )); then
+    export SAKAMOTO_GO_DOCKER_TARGET=voice
     [[ -f $1 && -r $1 ]] || fail "Use a readable test clip."
     case $1 in
         *.wav|*.opusframes) extension=${1##*.} ;;
@@ -33,5 +35,5 @@ if (( $# == 1 )); then
     mount=(--volume "$clip:/test-audio.$extension:ro")
 fi
 
-exec docker compose --project-name sakamoto-go --env-file "$dotenv" -f "$context/compose.yml" \
-    run --rm --build --no-deps -T --name sakamoto-go-smoke "${mount[@]}" "${guild[@]}" bot
+exec docker compose --project-name sakamoto-go-migration --env-file "$dotenv" -f "$context/compose.yml" \
+    run --rm --build --no-deps -T --name sakamoto-go-migration "${mount[@]}" "${guild[@]}" bot

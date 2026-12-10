@@ -39,9 +39,14 @@ func main() {
 		token = string(secret)
 	}
 	if err := run(ctx, token, os.Getenv("SAKAMOTO_GO_GUILD_ID")); err != nil {
+		if ctx.Err() != nil {
+			slog.Info("Sakamoto-Go stopped")
+			return
+		}
 		slog.Error("Sakamoto-Go stopped", "error", err)
 		os.Exit(1)
 	}
+	slog.Info("Sakamoto-Go stopped")
 }
 
 func run(ctx context.Context, token, guild string) error {
@@ -151,10 +156,14 @@ func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.
 	}
 	switch data.CommandName() {
 	case commandName:
-		return event.CreateMessage(discord.MessageCreate{
+		err := event.CreateMessage(discord.MessageCreate{
 			Content: "Sakamoto-Go is online.",
 			Flags:   discord.MessageFlagEphemeral,
 		})
+		if err == nil {
+			slog.Info("Replied to Sakamoto-Go test command", "guild_id", guildID)
+		}
+		return err
 	case "info":
 		return event.CreateMessage(discord.MessageCreate{
 			Embeds: []discord.Embed{infoEmbed(time.Since(startedAt), event.Client().Caches.GuildsLen())},

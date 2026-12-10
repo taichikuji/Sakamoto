@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -103,5 +104,19 @@ func TestSelectTestGuild(t *testing.T) {
 				t.Fatalf("server = %v, error = %v, want %v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestReplyReportsDiscordFailure(t *testing.T) {
+	event := &events.ApplicationCommandInteractionCreate{}
+	if err := json.Unmarshal([]byte(`{"guild_id":"42","data":{"type":1,"name":"sakamoto-go"}}`), &event.ApplicationCommandInteraction); err != nil {
+		t.Fatal(err)
+	}
+	want := errors.New("Discord response failed")
+	event.Respond = func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error {
+		return want
+	}
+	if err := reply(event, 42, time.Now()); !errors.Is(err, want) {
+		t.Fatalf("reply error = %v, want %v", err, want)
 	}
 }

@@ -1,7 +1,9 @@
 services:
   bot:
-    build: .
-    image: sakamoto-go-smoke
+    build:
+      context: .
+      target: ${SAKAMOTO_GO_DOCKER_TARGET:-text}
+    image: sakamoto-go-migration
     command: ["--token-file"]
     secrets:
       - source: dev_token

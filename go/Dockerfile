@@ -1,4 +1,11 @@
-FROM golang:1.27-trixie AS build
+FROM golang:1.27-trixie AS text-build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go test-tone.opusframes ./
+RUN CGO_ENABLED=0 go build -trimpath -o /out/sakamoto-go .
+
+FROM text-build AS build
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends curl pkg-config unzip && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -13,17 +20,20 @@ RUN set -eu; \
     mkdir -p /opt/dave/lib/pkgconfig; \
     printf 'Name: dave\nDescription: Discord libdave\nVersion: 1.1.0\nLibs: -L/opt/dave/lib -ldave\nCflags: -I/opt/dave/include/dave\n' >/opt/dave/lib/pkgconfig/dave.pc
 ENV PKG_CONFIG_PATH=/opt/dave/lib/pkgconfig
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY *.go test-tone.opusframes ./
 RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke -o /out/sakamoto-go .
 
-FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 && rm -rf /var/lib/apt/lists/*
+FROM debian:trixie-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+USER 65534:65534
+ENTRYPOINT ["/usr/local/bin/sakamoto-go"]
+
+FROM runtime AS voice
+USER root
 COPY --from=build /opt/dave/lib/libdave.so /usr/local/lib/
-RUN ldconfig
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && rm -rf /var/lib/apt/lists/* && ldconfig
 COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=build /out/sakamoto-go /usr/local/bin/
 USER 65534:65534
-ENTRYPOINT ["/usr/local/bin/sakamoto-go"]
+
+FROM runtime AS text
+COPY --from=text-build /out/sakamoto-go /usr/local/bin/
