@@ -16,7 +16,7 @@ Base contract: `/sakamoto-go` takes no arguments and privately replies `Sakamoto
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
-- [ ] `/info`: public project/uptime/runtime/platform embed. Inherited implementation; parity and real response pending.
+- [x] `/info`: public project/uptime/runtime/platform embed, without owner/moderator restrictions. Accepted 2026-12-10: existing implementation retained; focused parity tests and real development-bot response passed in Linux ARM64.
 - [ ] `/help`: available commands and command details.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] `/analytics`: owner-only aggregate command outcomes.
@@ -31,5 +31,3 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
 - [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
 - [ ] Persistence migration/rollback and production deployment, only after feature acceptance and explicit authorization.
-
-Next candidate after base acceptance: `/info`, comparing its existing Go implementation with the pinned Python code/tests before changing it.

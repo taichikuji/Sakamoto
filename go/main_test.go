@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -63,12 +64,24 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 					t.Fatalf("unexpected response: %v, %#v", kind, data)
 				}
 				if tt.command == "info" {
-					if msg.Flags != 0 || len(msg.Embeds) != 1 || msg.Embeds[0].Title != "Sakamoto-Go" {
+					if msg.Flags != 0 || len(msg.Embeds) != 1 || msg.Embeds[0].Title != "Sakamoto-Go" || msg.Embeds[0].Description != "" || msg.Embeds[0].Color != 0xFF3351 {
 						t.Fatalf("unexpected info response: %#v", msg)
 					}
 					fields := msg.Embeds[0].Fields
-					if len(fields) != 5 || fields[0].Value != "1h 5m" || fields[1].Value != "2" || !strings.HasPrefix(fields[2].Value, "Go ") {
-						t.Fatalf("unexpected info fields: %#v", fields)
+					want := []struct{ name, value string }{
+						{"Uptime", "1h 5m"},
+						{"Servers", "2"},
+						{"Runtime", "Go " + strings.TrimPrefix(runtime.Version(), "go")},
+						{"OS", runtime.GOOS + " · " + runtime.GOARCH},
+						{"Project", "[GitHub](https://github.com/taichikuji/Sakamoto)"},
+					}
+					if len(fields) != len(want) {
+						t.Fatalf("info field count = %d, want %d", len(fields), len(want))
+					}
+					for i, field := range fields {
+						if field.Name != want[i].name || field.Value != want[i].value || field.Inline == nil || !*field.Inline {
+							t.Fatalf("info field %d = %#v, want %#v inline", i, field, want[i])
+						}
 					}
 				} else if msg.Flags != discord.MessageFlagEphemeral || msg.Content != "Sakamoto-Go is online." {
 					t.Fatalf("unexpected smoke response: %#v", msg)
@@ -80,6 +93,26 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 			}
 			if replied != tt.want {
 				t.Fatalf("replied = %v, want %v", replied, tt.want)
+			}
+		})
+	}
+}
+
+func TestInfoUptime(t *testing.T) {
+	for _, tt := range []struct {
+		uptime time.Duration
+		want   string
+	}{
+		{0, "0h 0m"},
+		{59 * time.Second, "0h 0m"},
+		{time.Minute, "0h 1m"},
+		{time.Hour - time.Nanosecond, "0h 59m"},
+		{time.Hour, "1h 0m"},
+		{25*time.Hour + 7*time.Minute, "25h 7m"},
+	} {
+		t.Run(tt.want, func(t *testing.T) {
+			if got := infoEmbed(tt.uptime, 1).Fields[0].Value; got != tt.want {
+				t.Fatalf("uptime %s = %q, want %q", tt.uptime, got, tt.want)
 			}
 		})
 	}

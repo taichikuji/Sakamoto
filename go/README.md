@@ -34,7 +34,9 @@ Expect the private reply `Sakamoto-Go is online.` and the container log
 to check reconnection. These real checks, on ARM64, are required
 for acceptance; compilation and stand-in tests do not complete the milestone.
 
-`/info` is inherited and still registered; its migration acceptance is pending.
+`/info` reports uptime, server count, runtime, platform and project link in a
+public embed. Its inherited implementation passed parity checks and a real
+development-guild test on Linux ARM64; see [migration notes](../MIGRATION-NOTES.md).
 Never run two instances with the same development token. The base upserts its
 guild commands without deleting unrelated registrations from previous experiments.
 
