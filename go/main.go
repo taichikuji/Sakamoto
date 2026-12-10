@@ -88,8 +88,10 @@ func run(ctx context.Context, token, guild string) error {
 	}
 	commands = append(commands, voiceCommands...)
 	commands = append(commands, helpCommand())
+	commands = append(commands, clearCommand())
 	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands })...)
 	opts = append(opts, voiceOpts...)
+	opts = append(opts, configureClear(ctx, testGuild))
 	opts = append(opts, configureRedirect(ctx, testGuild)...)
 	client, err := disgo.New(token, opts...)
 	if err != nil {

@@ -68,6 +68,13 @@
 - Read pinned `community/redirect.py`; no dedicated Python redirect tests existed. Generated 35 fixtures by running that exact module and discord.py's Markdown escaping through Pipenv without loading `.env`. Go matches all HTTP/HTTPS/www host mappings and preserves URL underscores while escaping surrounding Markdown. Default tests/vet/race pass.
 - Listener ignores bots, DMs and other guilds; messages are public and suppress all mentions. Message Content intent matches Python's runtime requirement. No network request is made for source URLs; only rewritten text is posted. Root cancellation bounds sends and stops workers.
 - Python can produce an outbound message over Discord's limit after escaping an otherwise legal incoming message. Go splits escaped output on UTF-16-safe boundaries instead of copying that HTTP failure; tests retain all content and bound every chunk. A URL exactly crossing a chunk boundary is not guaranteed to remain clickable. Real listener behavior/intent availability remain pending, separately from parity fixtures.
+- Real ARM64 text startup at 21:05:57 UTC accepted the combined Message Content/Guild Messages intents and registered `/help`; no 4014 intent error. This proves configuration/registration, not a human-authored redirect or slash/button interaction.
+
+### Clear
+
+- Read pinned `moderation/clear.py`, `_delete_messages`, and defensive permission/partial-error tests. Caller needs Manage Messages; bot needs View Channel, Read Message History and Manage Messages (Administrator implies them). Default 1, range 1–100, text/news/thread channels; all responses private. A user filter scans history until enough deletable messages from that user are found; use SDK's equivalent deletability predicate.
+- Real API calls are behind a three-method boundary used by simulations. Recent messages bulk-delete only when at least two; single/older-than-14-day messages delete individually. Partial failure never reports full success. A cancellation/10-minute ceiling bounds scans; root cancellation stops work. Mentions are suppressed.
+- Default tests/vet/race passed using simulated histories/deletions: missing permissions, 100-message pagination, system-message exclusion, old/recent split, partial failure, amount validation and cancellation before side effects. No Discord messages were deleted. Human moderation effects are intentionally not used as migration tests.
 
 ## Remaining gates
 

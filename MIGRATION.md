@@ -22,6 +22,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
 | `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
 | Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
+| `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -32,7 +33,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] `/analytics`: owner-only aggregate command outcomes.
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.
-- [ ] `/clear`: caller/bot permissions, 1–100 messages, optional member, honest failures.
+- [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.
 - [ ] Honeypot configuration, softban, post cleanup, optional log.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
 - [ ] AniList: anime/manga/character/user, rankings, link-only weekly, caches and API errors.
