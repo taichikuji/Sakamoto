@@ -58,6 +58,11 @@
 - Deliberate partial scope: direct HTTP(S) MP3/AAC/Ogg/FLAC/WAV only. No queue, extractor/search, Stage support or invented duration/title metadata: the filename is the fallback display title. Busy playback is rejected until the queue slice. Python's full source resolver and playlist/control/cache behavior stay pending.
 - Automated ARM64/Go 1.27.5: default tests/vet plus native tagged tests/vet/race passed. Tests include command-entry preflight visibility, ordinary-member fixtures, channel conflicts, real local HTTP+FFmpeg streaming with simulated voice, stop during loading, and stale-stop protection. No claim of real slash-command playback; that is blocked by the open voice gate and pending human listening. Continue with independent features rather than queue/search/skip.
 
+### Help
+
+- Read pinned `general/help.py` and its `test_bot.py`/`test_ui_polish.py` cases immediately before porting. No privileged role required. Overview is public, 5 top-level commands/page; details and unknown-command/other-user errors are private. Usage, nested subcommands and autocomplete come from the actual registered metadata. Only the requester moves pages; concurrent clicks are serialized; 180-second expiry disables buttons and releases the view; shutdown stops timers.
+- Kept startup in `main.go` and moved the already-validated info/reply code into `info.go` unchanged. Added `help.go`; no command hierarchy copied from Python. Default tests/vet/race passed including nested usage, omission of redundant usage, pagination ownership/concurrency and disabled expired buttons. Real Discord button flow/timeout remains U pending, not inferred from mocks.
+
 ## Remaining gates
 
 - The base and `/info` are accepted. The voice gate above is open; other features remain unchecked. Permission overrides configured externally in Discord were not exercised; the voice network-outage failure is recorded above.

@@ -20,12 +20,13 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | Base, `/info` | pass | pass | none for accepted scope |
 | Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
+| `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
 - [x] `/info`: public project/uptime/runtime/platform embed, without owner/moderator restrictions. Accepted 2026-12-10: existing implementation retained; focused parity tests and real development-bot response passed in Linux ARM64.
-- [ ] `/help`: available commands and command details.
+- [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] `/analytics`: owner-only aggregate command outcomes.
 - [ ] Social redirects: supported frontends, safe mentions, bot/DM exclusions.
