@@ -90,6 +90,7 @@ func run(ctx context.Context, token, guild string) error {
 	commands = append(commands, helpCommand())
 	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands })...)
 	opts = append(opts, voiceOpts...)
+	opts = append(opts, configureRedirect(ctx, testGuild)...)
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")

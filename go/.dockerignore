@@ -6,3 +6,5 @@
 !test-tone.opusframes
 !test-chime.opusframes
 !test-chime.wav
+!testdata/
+!testdata/**

@@ -21,6 +21,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
 | `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
+| Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -29,7 +30,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] `/analytics`: owner-only aggregate command outcomes.
-- [ ] Social redirects: supported frontends, safe mentions, bot/DM exclusions.
+- [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.
 - [ ] `/clear`: caller/bot permissions, 1–100 messages, optional member, honest failures.
 - [ ] Honeypot configuration, softban, post cleanup, optional log.

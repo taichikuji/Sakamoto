@@ -1,0 +1,177 @@
+[
+  {
+    "input": "http://x.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "http://www.x.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "https://x.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "https://www.x.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "http://twitter.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "http://www.twitter.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "https://twitter.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "https://www.twitter.com/a_b/status/123",
+    "rewritten": "https://fixupx.com/a_b/status/123",
+    "escaped": "https://fixupx.com/a_b/status/123"
+  },
+  {
+    "input": "http://bsky.social/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "http://www.bsky.social/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "https://bsky.social/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "https://www.bsky.social/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "http://bsky.app/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "http://www.bsky.app/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "https://bsky.app/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "https://www.bsky.app/a_b/status/123",
+    "rewritten": "https://fxbsky.app/a_b/status/123",
+    "escaped": "https://fxbsky.app/a_b/status/123"
+  },
+  {
+    "input": "http://tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "http://www.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "https://tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "https://www.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "http://vm.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "http://www.vm.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "https://vm.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "https://www.vm.tiktok.com/a_b/status/123",
+    "rewritten": "https://vm.tnktok.com/a_b/status/123",
+    "escaped": "https://vm.tnktok.com/a_b/status/123"
+  },
+  {
+    "input": "http://instagram.com/a_b/status/123",
+    "rewritten": "https://oginstagram.com/a_b/status/123",
+    "escaped": "https://oginstagram.com/a_b/status/123"
+  },
+  {
+    "input": "http://www.instagram.com/a_b/status/123",
+    "rewritten": "https://oginstagram.com/a_b/status/123",
+    "escaped": "https://oginstagram.com/a_b/status/123"
+  },
+  {
+    "input": "https://instagram.com/a_b/status/123",
+    "rewritten": "https://oginstagram.com/a_b/status/123",
+    "escaped": "https://oginstagram.com/a_b/status/123"
+  },
+  {
+    "input": "https://www.instagram.com/a_b/status/123",
+    "rewritten": "https://oginstagram.com/a_b/status/123",
+    "escaped": "https://oginstagram.com/a_b/status/123"
+  },
+  {
+    "input": "**look** @everyone https://x.com/a_b/status/1",
+    "rewritten": "**look** @everyone https://fixupx.com/a_b/status/1",
+    "escaped": "\\*\\*look\\*\\* @everyone https://fixupx.com/a_b/status/1"
+  },
+  {
+    "input": "> quoted\n### title\n- list https://bsky.app/a_b",
+    "rewritten": "> quoted\n### title\n- list https://fxbsky.app/a_b",
+    "escaped": "\\> quoted\n\\### title\n\\- list https://fxbsky.app/a_b"
+  },
+  {
+    "input": "[label](https://x.com/a_b) and `code`",
+    "rewritten": "[label](https://fixupx.com/a_b) and `code`",
+    "escaped": "\\[label](https://fixupx.com/a_b) and \\`code\\`"
+  },
+  {
+    "input": "no link",
+    "rewritten": "no link",
+    "escaped": "no link"
+  },
+  {
+    "input": "https://notx.com/a",
+    "rewritten": "https://notx.com/a",
+    "escaped": "https://notx.com/a"
+  },
+  {
+    "input": "https://x.com.evil.test/a",
+    "rewritten": "https://x.com.evil.test/a",
+    "escaped": "https://x.com.evil.test/a"
+  },
+  {
+    "input": "hola 漢字 _x_ https://instagram.com/a_b",
+    "rewritten": "hola 漢字 _x_ https://oginstagram.com/a_b",
+    "escaped": "hola 漢字 \\_x\\_ https://oginstagram.com/a_b"
+  }
+]

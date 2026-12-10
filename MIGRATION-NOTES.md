@@ -63,6 +63,12 @@
 - Read pinned `general/help.py` and its `test_bot.py`/`test_ui_polish.py` cases immediately before porting. No privileged role required. Overview is public, 5 top-level commands/page; details and unknown-command/other-user errors are private. Usage, nested subcommands and autocomplete come from the actual registered metadata. Only the requester moves pages; concurrent clicks are serialized; 180-second expiry disables buttons and releases the view; shutdown stops timers.
 - Kept startup in `main.go` and moved the already-validated info/reply code into `info.go` unchanged. Added `help.go`; no command hierarchy copied from Python. Default tests/vet/race passed including nested usage, omission of redundant usage, pagination ownership/concurrency and disabled expired buttons. Real Discord button flow/timeout remains U pending, not inferred from mocks.
 
+### Social redirects
+
+- Read pinned `community/redirect.py`; no dedicated Python redirect tests existed. Generated 35 fixtures by running that exact module and discord.py's Markdown escaping through Pipenv without loading `.env`. Go matches all HTTP/HTTPS/www host mappings and preserves URL underscores while escaping surrounding Markdown. Default tests/vet/race pass.
+- Listener ignores bots, DMs and other guilds; messages are public and suppress all mentions. Message Content intent matches Python's runtime requirement. No network request is made for source URLs; only rewritten text is posted. Root cancellation bounds sends and stops workers.
+- Python can produce an outbound message over Discord's limit after escaping an otherwise legal incoming message. Go splits escaped output on UTF-16-safe boundaries instead of copying that HTTP failure; tests retain all content and bound every chunk. A URL exactly crossing a chunk boundary is not guaranteed to remain clickable. Real listener behavior/intent availability remain pending, separately from parity fixtures.
+
 ## Remaining gates
 
 - The base and `/info` are accepted. The voice gate above is open; other features remain unchecked. Permission overrides configured externally in Discord were not exercised; the voice network-outage failure is recorded above.

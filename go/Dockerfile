@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go test-tone.opusframes test-chime.opusframes test-chime.wav ./
+COPY testdata/ testdata/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/sakamoto-go .
 
 FROM text-build AS build
