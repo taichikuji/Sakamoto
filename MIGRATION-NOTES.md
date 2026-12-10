@@ -49,6 +49,7 @@
 ## Autonomous migration continuation
 
 - Latest instruction authorizes local commits per tested slice, no repeated human test requests, and continuing independent work when voice blocks. First inspect `/play` URL and `/stop`; queue/search/skip remain dependent on a working basic voice path. Register in the selected development guild only; simulate moderation effects rather than affecting other members.
+- The user clarified complete Python replacement, including all integrations/events/jobs/admin tools. Built the inventory from the pinned AST (not README): 27 slash/hybrid commands, 7 declared/bound listeners, daily analytics retention, 13 button/select decorators, 4 explicit scheduling sites and 19 resource/view lifecycle hooks, including internal modules and utilities. This is a shallow declaration inventory; each implementation and its tests are still read immediately before its port. No module is out of scope.
 - Saved the previously tested native harness as `63d47f1`; voice acceptance remains OPEN. This supersedes the earlier conditional no-commit instruction, not the failed live evidence.
 
 ### Direct URL / stop preview

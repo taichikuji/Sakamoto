@@ -27,6 +27,8 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
+Pending reasons: queue/search/skip/provider playback and radio depend on the open basic voice gate. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration are still implementation slices unless their T/D/U row says otherwise; they are sequenced, not discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
+
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
 - [x] `/info`: public project/uptime/runtime/platform embed, without owner/moderator restrictions. Accepted 2026-12-10: existing implementation retained; focused parity tests and real development-bot response passed in Linux ARM64.
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
@@ -45,3 +47,98 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
 - [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
 - [ ] Persistence migration/rollback and production deployment, only after feature acceptance and explicit authorization.
+
+## Source inventory (pinned Python SHA)
+
+Generated from the pinned Python AST; this inventories declarations and hooks without auditing all implementations ahead of their slices. Every module remains in scope. Verification status is recorded above; an inventory entry is not a migration claim.
+
+| Module | Slash/hybrid command | Inputs from code |
+| --- | --- | --- |
+| `audio.music` | `/play` | `query: str` |
+| `audio.music` | `/stop` | `—` |
+| `audio.music` | `/queue` | `—` |
+| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` |
+| `audio.radio` | `/radio search` | `query: str` |
+| `audio.radio` | `/radio balloon` | `—` |
+| `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` |
+| `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` |
+| `core.loader` | `/load` | `extension: str` |
+| `core.loader` | `/unload` | `extension: str` |
+| `core.loader` | `/reload` | `extension: str` |
+| `core.shutdown` | `/shutdown` | `—` |
+| `core.sync` | `/sync` | `—` |
+| `general.help` | `/help` | `command_name: str \| None` |
+| `general.info` | `/info` | `—` |
+| `integrations.anilist` | `/anilist anime` | `query: str` |
+| `integrations.anilist` | `/anilist manga` | `query: str` |
+| `integrations.anilist` | `/anilist character` | `query: str` |
+| `integrations.anilist` | `/anilist user` | `query: str` |
+| `integrations.anilist` | `/anilist top` | `media_type: str, year: app_commands.Range[int, 1900, 2100] \| None, genre: str \| None, season: str \| None, format: str \| None` |
+| `integrations.anilist` | `/anilist weekly` | `—` |
+| `integrations.steam` | `/steam link` | `steam_identifier: str` |
+| `integrations.steam` | `/steam lobby` | `—` |
+| `moderation.clear` | `/clear` | `amount: app_commands.Range[int, 1, 100], user: Member \| None` |
+| `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` |
+| `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` |
+| `moderation.votekick` | `/votekick` | `member: Member` |
+
+| Module | Event/listener | Callback |
+| --- | --- | --- |
+| `audio._audio_engine` | `on_voice_state_update` | `engine.handle_voice_state_update` |
+| `community.lobby` | `on_ready` | `on_ready` |
+| `community.lobby` | `on_voice_state_update` | `on_voice_state_update` |
+| `community.redirect` | `on_message` | `on_message` |
+| `core.analytics` | `on_app_command_completion` | `on_app_command_completion` |
+| `core.analytics` | `on_app_command_failure` | `on_app_command_failure` |
+| `moderation.honeypot` | `on_message` | `on_message` |
+
+| Module | Background task | Schedule from code |
+| --- | --- | --- |
+| `core.analytics` | `delete_expired_daily` | `time=time(hour=0, tzinfo=UTC)` |
+
+| Module | Interactive control | Label / purpose |
+| --- | --- | --- |
+| `extensions.audio.music` | `MusicControls.pause_or_resume` | `'Pause / Resume'` |
+| `extensions.audio.music` | `MusicControls.skip` | `'Skip'` |
+| `extensions.audio.music` | `MusicControls.shuffle` | `'Shuffle'` |
+| `extensions.audio.music` | `MusicControls.stop_playback` | `'Stop & disconnect'` |
+| `extensions.community.lobby` | `VoiceControlView.lock_channel` | `'Lock'` |
+| `extensions.community.lobby` | `VoiceControlView.unlock_channel` | `'Unlock'` |
+| `extensions.community.lobby` | `VoiceControlView.rename_channel` | `'Rename'` |
+| `extensions.general.help` | `HelpPages.previous` | `'Previous'` |
+| `extensions.general.help` | `HelpPages.next` | `'Next'` |
+| `extensions.integrations.anilist` | `AniListPagination.previous_result` | `'Previous'` |
+| `extensions.integrations.anilist` | `AniListPagination.next_result` | `'Next'` |
+| `extensions.moderation.votekick` | `VotekickView.yes_button` | `'Yes'` |
+| `extensions.moderation.votekick` | `VotekickView.no_button` | `'No'` |
+
+| Module | Background scheduling callback | Source call |
+| --- | --- | --- |
+| `extensions.audio._audio_engine` | `AudioEngine.play_song.after` | `run_coroutine_threadsafe(self.play_next(guild_id, session, playback_id, error), self.bot.loop)` |
+| `extensions.audio.music` | `MusicCog.resolve_source` | `create_task(self._lookup_source(query, key, is_url))` |
+| `extensions.audio.music` | `MusicCog._expire_sources` | `get_running_loop().call_later(delay, self._expire_sources)` |
+| `extensions.moderation.votekick` | `ModerationCog._schedule_unban` | `create_task(self.unban_after_delay(channel_id, member_id, expires_at, previous_connect))` |
+
+| Module | Resource/view lifecycle hook |
+| --- | --- |
+| `extensions.audio.music` | `MusicControls.on_timeout` |
+| `extensions.audio.music` | `MusicCog.interaction_check` |
+| `extensions.audio.music` | `MusicCog.cog_unload` |
+| `extensions.community.lobby` | `VoiceControlView.interaction_check` |
+| `extensions.community.lobby` | `LobbyCog.cog_unload` |
+| `extensions.community.lobby` | `LobbyCog.cog_load` |
+| `extensions.core.analytics` | `AnalyticsCog.cog_load` |
+| `extensions.core.analytics` | `AnalyticsCog.cog_unload` |
+| `extensions.general.help` | `HelpPages.interaction_check` |
+| `extensions.general.help` | `HelpPages.on_timeout` |
+| `extensions.integrations.anilist` | `AniListPagination.interaction_check` |
+| `extensions.integrations.anilist` | `AniListPagination.on_timeout` |
+| `extensions.integrations.steam` | `SteamCog.cog_load` |
+| `extensions.moderation.honeypot` | `HoneypotCog.cog_load` |
+| `extensions.moderation.votekick` | `VotekickView.interaction_check` |
+| `extensions.moderation.votekick` | `VotekickView.on_timeout` |
+| `extensions.moderation.votekick` | `ModerationCog.cog_load` |
+| `extensions.moderation.votekick` | `ModerationCog.cog_unload` |
+| `main` | `SakamotoCommandTree.interaction_check` |
+
+Startup obligations in `main.py`: independent extension loading, shared HTTP-session lifetime, guild-only interaction gate, private unhandled errors and ready presence. Audio completion callbacks and empty-channel cleanup, generator-channel creation, interactive controls, cache expiry and restart-safe Temporary Rejoin Bans are features even without slash commands. The full inventory stays in scope; read implementation/tests only as each slice starts.
