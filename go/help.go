@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -126,48 +124,7 @@ func helpOverview(entries []helpEntry) []discord.Embed {
 	return pages
 }
 
-type helpView struct {
-	mu      sync.Mutex
-	owner   snowflake.ID
-	pages   []discord.Embed
-	index   int
-	expired bool
-	timer   *time.Timer
-}
-
-func (v *helpView) components(key string) []discord.LayoutComponent {
-	return []discord.LayoutComponent{discord.NewActionRow(
-		discord.NewSecondaryButton("Previous", key+":prev").WithDisabled(v.expired || v.index == 0),
-		discord.NewSecondaryButton("Next", key+":next").WithDisabled(v.expired || v.index == len(v.pages)-1),
-	)}
-}
-
-func (v *helpView) turn(e *events.ComponentInteractionCreate, key string, step int) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if e.User().ID != v.owner {
-		return e.CreateMessage(discord.MessageCreate{Content: "Run `/help` to open your own pages.", Flags: discord.MessageFlagEphemeral})
-	}
-	if v.expired {
-		return e.CreateMessage(discord.MessageCreate{Content: "Run `/help` to open new pages.", Flags: discord.MessageFlagEphemeral})
-	}
-	v.index = max(0, min(len(v.pages)-1, v.index+step))
-	embeds := []discord.Embed{v.pages[v.index]}
-	components := v.components(key)
-	return e.UpdateMessage(discord.MessageUpdate{Embeds: &embeds, Components: &components})
-}
-
-func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate) []bot.ConfigOpt {
-	var mu sync.Mutex
-	views := make(map[string]*helpView)
-	context.AfterFunc(ctx, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		for key, v := range views {
-			v.timer.Stop()
-			delete(views, key)
-		}
-	})
+func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, pager *messagePager) []bot.ConfigOpt {
 	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && guild() != 0 && *id == guild() }
 	return []bot.ConfigOpt{
 		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
@@ -194,60 +151,7 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 				return
 			}
 			pages := helpOverview(catalog)
-			message := discord.MessageCreate{Embeds: pages[:1]}
-			if len(pages) == 1 {
-				outcome.finish(e.CreateMessage(message) == nil)
-				return
-			}
-			key := "help:" + e.ID().String()
-			view := &helpView{owner: e.User().ID, pages: pages}
-			message.Components = view.components(key)
-			mu.Lock()
-			views[key] = view
-			view.timer = time.AfterFunc(180*time.Second, func() {
-				view.mu.Lock()
-				defer view.mu.Unlock()
-				view.expired = true
-				components := view.components(key)
-				mu.Lock()
-				delete(views, key)
-				mu.Unlock()
-				update, cancel := context.WithTimeout(ctx, 3*time.Second)
-				defer cancel()
-				_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Components: &components}, rest.WithCtx(update))
-			})
-			mu.Unlock()
-			err = e.CreateMessage(message)
-			outcome.finish(err == nil)
-			if err != nil {
-				mu.Lock()
-				view.timer.Stop()
-				delete(views, key)
-				mu.Unlock()
-			}
-		}),
-		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) {
-			if !inGuild(e.GuildID()) {
-				return
-			}
-			id := e.Data.CustomID()
-			parts := strings.Split(id, ":")
-			if len(parts) != 3 || parts[0] != "help" {
-				return
-			}
-			key := strings.Join(parts[:2], ":")
-			mu.Lock()
-			view := views[key]
-			mu.Unlock()
-			if view == nil {
-				_ = e.CreateMessage(discord.MessageCreate{Content: "Run `/help` to open new pages.", Flags: discord.MessageFlagEphemeral})
-				return
-			}
-			step := 1
-			if parts[2] == "prev" {
-				step = -1
-			}
-			_ = view.turn(e, key, step)
+			outcome.finish(pager.show(ctx, e, pages, 180*time.Second, "", func(message discord.MessageCreate) error { return e.CreateMessage(message) }, nil) == nil)
 		}),
 		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
 			if !inGuild(e.GuildID()) || e.Data.CommandName != "help" {

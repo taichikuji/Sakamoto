@@ -1,0 +1,698 @@
+{
+  "embeds": [
+    {
+      "kind": "ANIME",
+      "data": {},
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "—"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":clapper: Episodes",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No synopsis available.",
+        "title": "Unknown anime"
+      }
+    },
+    {
+      "kind": "ANIME",
+      "data": {},
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "—"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":clapper: Episodes",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No synopsis available.",
+        "title": "Unknown anime"
+      }
+    },
+    {
+      "kind": "MANGA",
+      "data": {
+        "title": {
+          "english": "An example"
+        },
+        "averageScore": 0,
+        "chapters": 12,
+        "volumes": 2,
+        "status": "FINISHED",
+        "format": "ONE_SHOT",
+        "genres": [
+          "Drama"
+        ],
+        "description": "Hello<br>world ~!spoiler!~"
+      },
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "One Shot • Drama"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "0/100"
+          },
+          {
+            "inline": true,
+            "name": ":books: Ch / Vol",
+            "value": "12 / 2"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "Finished"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Hello\nworld ||spoiler||",
+        "title": "An example"
+      }
+    },
+    {
+      "kind": "MANGA",
+      "data": {
+        "title": {
+          "english": "An example"
+        },
+        "averageScore": 0,
+        "chapters": 12,
+        "volumes": 2,
+        "status": "FINISHED",
+        "format": "ONE_SHOT",
+        "genres": [
+          "Drama"
+        ],
+        "description": "Hello<br>world ~!spoiler!~"
+      },
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "One Shot • Drama"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "0/100"
+          },
+          {
+            "inline": true,
+            "name": ":books: Ch / Vol",
+            "value": "12 / 2"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "Finished"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Hello\nworld ||spoiler||",
+        "title": "An example"
+      }
+    },
+    {
+      "kind": "ANIME",
+      "data": {
+        "title": {
+          "romaji": "Test",
+          "english": "Alt",
+          "native": "原名"
+        },
+        "averageScore": 87,
+        "episodes": 24,
+        "status": "RELEASING",
+        "format": "TV",
+        "description": "<p>A &amp; B</p><br/>Next",
+        "coverImage": {
+          "large": "https://example.test/a.jpg"
+        },
+        "bannerImage": "https://example.test/banner.jpg"
+      },
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "TV"
+        },
+        "image": {
+          "url": "https://example.test/banner.jpg"
+        },
+        "thumbnail": {
+          "url": "https://example.test/a.jpg"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "87/100"
+          },
+          {
+            "inline": true,
+            "name": ":clapper: Episodes",
+            "value": "24"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "Releasing"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "A & B\nNext",
+        "title": "Test"
+      }
+    },
+    {
+      "kind": "ANIME",
+      "data": {
+        "title": {
+          "romaji": "Test",
+          "english": "Alt",
+          "native": "原名"
+        },
+        "averageScore": 87,
+        "episodes": 24,
+        "status": "RELEASING",
+        "format": "TV",
+        "description": "<p>A &amp; B</p><br/>Next",
+        "coverImage": {
+          "large": "https://example.test/a.jpg"
+        },
+        "bannerImage": "https://example.test/banner.jpg"
+      },
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "TV"
+        },
+        "image": {
+          "url": "https://example.test/banner.jpg"
+        },
+        "thumbnail": {
+          "url": "https://example.test/a.jpg"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":star: Score",
+            "value": "87/100"
+          },
+          {
+            "inline": true,
+            "name": ":clapper: Episodes",
+            "value": "24"
+          },
+          {
+            "inline": true,
+            "name": ":satellite: Status",
+            "value": "Releasing"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "A & B\nNext",
+        "title": "Test"
+      }
+    },
+    {
+      "kind": "CHARACTER",
+      "data": {
+        "name": {
+          "full": "Name",
+          "native": "名前"
+        },
+        "favourites": 12000,
+        "age": "17",
+        "gender": "Female",
+        "description": "Bio"
+      },
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "Character • 名前"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":transgender_symbol: Gender",
+            "value": "Female"
+          },
+          {
+            "inline": true,
+            "name": ":birthday: Age",
+            "value": "17"
+          },
+          {
+            "inline": true,
+            "name": ":heart: Favourites",
+            "value": "12,000"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Bio",
+        "title": "Name"
+      }
+    },
+    {
+      "kind": "CHARACTER",
+      "data": {
+        "name": {
+          "full": "Name",
+          "native": "名前"
+        },
+        "favourites": 12000,
+        "age": "17",
+        "gender": "Female",
+        "description": "Bio"
+      },
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "Character • 名前"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":transgender_symbol: Gender",
+            "value": "Female"
+          },
+          {
+            "inline": true,
+            "name": ":birthday: Age",
+            "value": "17"
+          },
+          {
+            "inline": true,
+            "name": ":heart: Favourites",
+            "value": "12,000"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Bio",
+        "title": "Name"
+      }
+    },
+    {
+      "kind": "USER",
+      "data": {
+        "name": "Reader",
+        "createdAt": 1000000000,
+        "statistics": {
+          "anime": {
+            "count": 12,
+            "episodesWatched": 5678
+          },
+          "manga": {
+            "count": 3,
+            "chaptersRead": 123
+          }
+        },
+        "avatar": {
+          "large": "https://example.test/avatar.jpg"
+        }
+      },
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "AniList user profile"
+        },
+        "thumbnail": {
+          "url": "https://example.test/avatar.jpg"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":tv: Anime",
+            "value": "12 entries\n5,678 episodes"
+          },
+          {
+            "inline": true,
+            "name": ":books: Manga",
+            "value": "3 entries\n123 chapters"
+          },
+          {
+            "inline": true,
+            "name": ":date: Joined",
+            "value": "<t:1000000000:D>"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No profile bio available.",
+        "title": "Reader"
+      }
+    },
+    {
+      "kind": "USER",
+      "data": {
+        "name": "Reader",
+        "createdAt": 1000000000,
+        "statistics": {
+          "anime": {
+            "count": 12,
+            "episodesWatched": 5678
+          },
+          "manga": {
+            "count": 3,
+            "chaptersRead": 123
+          }
+        },
+        "avatar": {
+          "large": "https://example.test/avatar.jpg"
+        }
+      },
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "AniList user profile"
+        },
+        "thumbnail": {
+          "url": "https://example.test/avatar.jpg"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":tv: Anime",
+            "value": "12 entries\n5,678 episodes"
+          },
+          {
+            "inline": true,
+            "name": ":books: Manga",
+            "value": "3 entries\n123 chapters"
+          },
+          {
+            "inline": true,
+            "name": ":date: Joined",
+            "value": "<t:1000000000:D>"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No profile bio available.",
+        "title": "Reader"
+      }
+    },
+    {
+      "kind": "USER",
+      "data": {},
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "AniList user profile"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":tv: Anime",
+            "value": "— entries\n— episodes"
+          },
+          {
+            "inline": true,
+            "name": ":books: Manga",
+            "value": "— entries\n— chapters"
+          },
+          {
+            "inline": true,
+            "name": ":date: Joined",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No profile bio available.",
+        "title": "Unknown user"
+      }
+    },
+    {
+      "kind": "USER",
+      "data": {},
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "AniList user profile"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":tv: Anime",
+            "value": "— entries\n— episodes"
+          },
+          {
+            "inline": true,
+            "name": ":books: Manga",
+            "value": "— entries\n— chapters"
+          },
+          {
+            "inline": true,
+            "name": ":date: Joined",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No profile bio available.",
+        "title": "Unknown user"
+      }
+    },
+    {
+      "kind": "CHARACTER",
+      "data": {},
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "Character"
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":transgender_symbol: Gender",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":birthday: Age",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":heart: Favourites",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No synopsis available.",
+        "title": "Unknown character"
+      }
+    },
+    {
+      "kind": "CHARACTER",
+      "data": {},
+      "cached": true,
+      "embed": {
+        "footer": {
+          "text": "Character"
+        },
+        "author": {
+          "name": "AniList • Cache Hit",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":transgender_symbol: Gender",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":birthday: Age",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":heart: Favourites",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No synopsis available.",
+        "title": "Unknown character"
+      }
+    },
+    {
+      "kind": "CHARACTER",
+      "data": {
+        "name": {
+          "native": ""
+        }
+      },
+      "cached": false,
+      "embed": {
+        "footer": {
+          "text": "Character • "
+        },
+        "author": {
+          "name": "AniList",
+          "url": "https://anilist.co/"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": ":transgender_symbol: Gender",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":birthday: Age",
+            "value": "—"
+          },
+          {
+            "inline": true,
+            "name": ":heart: Favourites",
+            "value": "—"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "No synopsis available.",
+        "title": "Unknown character"
+      }
+    }
+  ],
+  "descriptions": [
+    {
+      "input": "<br>\nHello &amp; world",
+      "want": "Hello & world"
+    },
+    {
+      "input": "~!long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words !~",
+      "want": "||long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words long words…||"
+    },
+    {
+      "input": "hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello ",
+      "want": "hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello hello…"
+    },
+    {
+      "input": "<p></p>",
+      "want": "No synopsis available."
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "want": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "input": "<i>abc</i>\n\n\n\nxyz",
+      "want": "abc\n\nxyz"
+    }
+  ]
+}

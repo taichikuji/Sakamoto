@@ -9,6 +9,8 @@
 
 Before each slice, capture the pinned Python contract: inputs, visibility, permissions, responses/errors, state, and cleanup. Accept it only after focused tests, `gofmt`, `go test`, `go vet`, race checks where relevant, and the required real Discord/ARM64 verification pass. Describe intentional differences and Python bugs in the notes. Per the latest instruction, missing voice validation blocks dependent audio features only: continue independent slices and commit tested work locally. Never equate tests, registration or simulations with real user validation.
 
+The final cutover must be transparent: preserve names/aliases, option names, defaults, autocomplete, permissions, visibility, text, embeds, buttons and failure behavior. Each command needs a pinned-Python payload/output comparison plus its applicable runtime checks. Only truly variable values (for example uptime) may be normalized. A preview, missing option, unresolved difference or test-only result is not equivalent. Experience changes and unavoidable differences require explicit approval; none is approved by being listed here. Test-only `/sakamoto-go*` and `Sakamoto-Go` branding must not reach production. Keep Python and rollback available; removal and deployment are separate, unauthorized steps.
+
 Base contract: `/sakamoto-go` takes no arguments and privately replies `Sakamoto-Go is online.` to members allowed to use application commands in the selected test guild; it adds no owner/moderator restriction. DMs, other guilds and unknown commands are ignored. Missing/invalid configuration fails without registering commands; an ambiguous guild list requires explicit selection. Discord response failures propagate to the warning log. This is a new migration probe, not a Python command port. SIGINT/SIGTERM close the Discord client with a five-second timeout; the foreground container is removed. Guild command registrations remain and are upserted on restart.
 
 ## Checklist
@@ -17,7 +19,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 | Slice | T | D | U / blocker |
 | --- | --- | --- | --- |
-| Base, `/info` | pass | pass | none for accepted scope |
+| Base, `/info` development scope | pass | pass | final original presentation review still required; test branding is not production parity |
 | Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
 | `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
@@ -25,13 +27,14 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
 | `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
 | `/analytics`, SQLite development state | Python-generated report cases, persistence/restart, 90-day UTC retention, concurrent recording/dedup and privacy schema pass | pending real report | owner-only report; no production DB was opened |
+| `/anilist anime`, `manga`, `character`, `user`, `top`, `weekly` | pinned-Python registration + 15 embeds/6 descriptions; cache/coalescing, autocomplete, filters, ownership/expiry, entry-point REST payloads and race pass; live provider pass | no real slash invocation yet | public results/private errors, paging/autocomplete and defer difference remain unaccepted |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
 Pending reasons: queue/search/skip/provider playback and radio depend on the open basic voice gate. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration are still implementation slices unless their T/D/U row says otherwise; they are sequenced, not discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
-- [x] `/info`: public project/uptime/runtime/platform embed, without owner/moderator restrictions. Accepted 2026-12-10: existing implementation retained; focused parity tests and real development-bot response passed in Linux ARM64.
+- [ ] `/info` final equivalence: development public response passed on ARM64. Recheck original presentation/OS labels, with truthful Go runtime; `Sakamoto-Go` title is only a development allowance.
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
@@ -41,7 +44,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.
 - [ ] Honeypot configuration, softban, post cleanup, optional log.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
-- [ ] AniList: anime/manga/character/user, rankings, link-only weekly, caches and API errors.
+- [ ] AniList: all six commands implemented; source payload/embed fixtures and real provider requests pass. Discord buttons/autocomplete/visibility and private-defer difference pending. No equivalence claim yet.
 - [ ] Steam: account link and joinable-game lobby; optional-token isolation.
 - [ ] **Voice prerequisite — OPEN:** local piano exceeded 80 seconds with real DAVE on ARM64; live duplicate start was rejected and explicit stop removed voice/processes. An eight-second test-container network cut aborted playback instead of recovering automatically; an earlier `missing key ratchet` cutoff also remains unresolved. Tested harness may be committed under the latest instruction; this does not accept voice.
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
@@ -53,35 +56,37 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 
 Generated from the pinned Python AST; this inventories declarations and hooks without auditing all implementations ahead of their slices. Every module remains in scope. Verification status is recorded above; an inventory entry is not a migration claim.
 
-| Module | Slash/hybrid command | Inputs from code |
-| --- | --- | --- |
-| `audio.music` | `/play` | `query: str` |
-| `audio.music` | `/stop` | `—` |
-| `audio.music` | `/queue` | `—` |
-| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` |
-| `audio.radio` | `/radio search` | `query: str` |
-| `audio.radio` | `/radio balloon` | `—` |
-| `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` |
-| `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` |
-| `core.loader` | `/load` | `extension: str` |
-| `core.loader` | `/unload` | `extension: str` |
-| `core.loader` | `/reload` | `extension: str` |
-| `core.shutdown` | `/shutdown` | `—` |
-| `core.sync` | `/sync` | `—` |
-| `general.help` | `/help` | `command_name: str \| None` |
-| `general.info` | `/info` | `—` |
-| `integrations.anilist` | `/anilist anime` | `query: str` |
-| `integrations.anilist` | `/anilist manga` | `query: str` |
-| `integrations.anilist` | `/anilist character` | `query: str` |
-| `integrations.anilist` | `/anilist user` | `query: str` |
-| `integrations.anilist` | `/anilist top` | `media_type: str, year: app_commands.Range[int, 1900, 2100] \| None, genre: str \| None, season: str \| None, format: str \| None` |
-| `integrations.anilist` | `/anilist weekly` | `—` |
-| `integrations.steam` | `/steam link` | `steam_identifier: str` |
-| `integrations.steam` | `/steam lobby` | `—` |
-| `moderation.clear` | `/clear` | `amount: app_commands.Range[int, 1, 100], user: Member \| None` |
-| `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` |
-| `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` |
-| `moderation.votekick` | `/votekick` | `member: Member` |
+Command-by-command parity evidence is recorded below. “Pending” never means removed. Detailed option/default/UI cases are added immediately before each port; aliases must also be covered (in particular the mention-prefix hybrid `/sync`). Existing test coverage is evidence for its cases only, not a blanket equivalence claim.
+
+| Module | Slash/hybrid command | Inputs from code | Parity evidence / remaining check |
+| --- | --- | --- | --- |
+| `audio.music` | `/play` | `query: str` | Preview only: URL preflight/FFmpeg cancellation tests; full Python contract and real D pending (voice). |
+| `audio.music` | `/stop` | `—` | Preview cleanup tests; source UI, shared radio/music behavior and real D pending (voice). |
+| `audio.music` | `/queue` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
+| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Pending implementation/comparison; voice gate blocks dependent audio only. |
+| `audio.radio` | `/radio search` | `query: str` | Pending implementation/comparison; voice gate blocks dependent audio only. |
+| `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
+| `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Pending implementation and source-contract comparison. |
+| `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Three pinned-Python report fixtures and persistence/race tests; real owner UI pending. |
+| `core.loader` | `/load` | `extension: str` | Pending implementation and source-contract comparison. |
+| `core.loader` | `/unload` | `extension: str` | Pending implementation and source-contract comparison. |
+| `core.loader` | `/reload` | `extension: str` | Pending implementation and source-contract comparison. |
+| `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
+| `core.sync` | `/sync` | `—` | Test-guild API simulation; mention-prefix form and production global behavior pending. |
+| `general.help` | `/help` | `command_name: str \| None` | Usage/ownership/race tests; complete Python output/default descriptions and real buttons still pending. |
+| `general.info` | `/info` | `—` | Real public dev embed confirmed; production title/platform review open, truthful Go runtime required. |
+| `integrations.anilist` | `/anilist anime` | `query: str` | Python registration + anime embeds/descriptions/cache tests; real autocomplete/pages and defer decision pending. |
+| `integrations.anilist` | `/anilist manga` | `query: str` | Python registration + manga embeds/cache tests; real reply/visibility and defer decision pending. |
+| `integrations.anilist` | `/anilist character` | `query: str` | Python registration + character embeds tests; real reply/buttons and defer decision pending. |
+| `integrations.anilist` | `/anilist user` | `query: str` | Python registration + user embeds tests; real reply/visibility and defer decision pending. |
+| `integrations.anilist` | `/anilist top` | `media_type: str, year: app_commands.Range[int, 1900, 2100] \| None, genre: str \| None, season: str \| None, format: str \| None` | Python registration choices/bounds + filter/Rank tests; real filters/pages and defer decision pending. |
+| `integrations.anilist` | `/anilist weekly` | `—` | Python registration + exact private link text entry-point test; real slash reply pending. |
+| `integrations.steam` | `/steam link` | `steam_identifier: str` | Pending implementation and source-contract comparison. |
+| `integrations.steam` | `/steam lobby` | `—` | Pending implementation and source-contract comparison. |
+| `moderation.clear` | `/clear` | `amount: app_commands.Range[int, 1, 100], user: Member \| None` | Permission/range/filter/partial-failure simulations; exact Python response payload comparison still pending. |
+| `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |
+| `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |
+| `moderation.votekick` | `/votekick` | `member: Member` | Pending implementation and source-contract comparison. |
 
 | Module | Event/listener | Callback |
 | --- | --- | --- |

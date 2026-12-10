@@ -88,6 +88,7 @@ func run(ctx context.Context, token, guild string) error {
 	var selected atomic.Uint64
 	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
 	voiceCommands, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
+	pager := newMessagePager(ctx, testGuild)
 	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
@@ -105,12 +106,15 @@ func run(ctx context.Context, token, guild string) error {
 	}
 	commands = append(commands, voiceCommands...)
 	commands = append(commands, helpCommand())
+	commands = append(commands, anilistCommand())
 	commands = append(commands, clearCommand())
 	commands = append(commands, operationCommands()...)
 	if stats != nil {
 		commands = append(commands, analyticsCommand())
 	}
-	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands })...)
+	opts = append(opts, pager.listener())
+	opts = append(opts, configureAniList(ctx, testGuild, pager)...)
+	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, pager)...)
 	opts = append(opts, voiceOpts...)
 	opts = append(opts, configureClear(ctx, testGuild))
 	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, owners))

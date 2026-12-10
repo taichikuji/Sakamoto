@@ -1,0 +1,257 @@
+{
+  "name": "anilist",
+  "description": "Search AniList's public catalogue.",
+  "type": 1,
+  "options": [
+    {
+      "name": "anime",
+      "description": "Search AniList for an anime.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "query",
+          "description": "Anime title to search for.",
+          "required": true,
+          "autocomplete": true
+        }
+      ]
+    },
+    {
+      "name": "manga",
+      "description": "Search AniList for a manga.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "query",
+          "description": "Manga title to search for.",
+          "required": true,
+          "autocomplete": true
+        }
+      ]
+    },
+    {
+      "name": "character",
+      "description": "Search AniList for a character.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "query",
+          "description": "Character name to search for.",
+          "required": true,
+          "autocomplete": true
+        }
+      ]
+    },
+    {
+      "name": "user",
+      "description": "Search for an AniList user.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "query",
+          "description": "AniList username to search for.",
+          "required": true,
+          "autocomplete": true
+        }
+      ]
+    },
+    {
+      "name": "top",
+      "description": "Browse top-ranked anime or manga on AniList.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "media_type",
+          "description": "The kind of media to rank (defaults to Anime).",
+          "required": false,
+          "choices": [
+            {
+              "name": "Anime",
+              "value": "ANIME"
+            },
+            {
+              "name": "Manga",
+              "value": "MANGA"
+            }
+          ]
+        },
+        {
+          "type": 4,
+          "name": "year",
+          "description": "Only include titles from this year.",
+          "required": false,
+          "min_value": 1900,
+          "max_value": 2100
+        },
+        {
+          "type": 3,
+          "name": "genre",
+          "description": "Only include titles in this genre.",
+          "required": false,
+          "choices": [
+            {
+              "name": "Action",
+              "value": "Action"
+            },
+            {
+              "name": "Adventure",
+              "value": "Adventure"
+            },
+            {
+              "name": "Comedy",
+              "value": "Comedy"
+            },
+            {
+              "name": "Drama",
+              "value": "Drama"
+            },
+            {
+              "name": "Ecchi",
+              "value": "Ecchi"
+            },
+            {
+              "name": "Fantasy",
+              "value": "Fantasy"
+            },
+            {
+              "name": "Horror",
+              "value": "Horror"
+            },
+            {
+              "name": "Mahou Shoujo",
+              "value": "Mahou Shoujo"
+            },
+            {
+              "name": "Mecha",
+              "value": "Mecha"
+            },
+            {
+              "name": "Music",
+              "value": "Music"
+            },
+            {
+              "name": "Mystery",
+              "value": "Mystery"
+            },
+            {
+              "name": "Psychological",
+              "value": "Psychological"
+            },
+            {
+              "name": "Romance",
+              "value": "Romance"
+            },
+            {
+              "name": "Sci-Fi",
+              "value": "Sci-Fi"
+            },
+            {
+              "name": "Slice of Life",
+              "value": "Slice of Life"
+            },
+            {
+              "name": "Sports",
+              "value": "Sports"
+            },
+            {
+              "name": "Supernatural",
+              "value": "Supernatural"
+            },
+            {
+              "name": "Thriller",
+              "value": "Thriller"
+            }
+          ]
+        },
+        {
+          "type": 3,
+          "name": "season",
+          "description": "Only include titles from this anime season.",
+          "required": false,
+          "choices": [
+            {
+              "name": "Winter",
+              "value": "WINTER"
+            },
+            {
+              "name": "Spring",
+              "value": "SPRING"
+            },
+            {
+              "name": "Summer",
+              "value": "SUMMER"
+            },
+            {
+              "name": "Fall",
+              "value": "FALL"
+            }
+          ]
+        },
+        {
+          "type": 3,
+          "name": "format",
+          "description": "Only include titles in this release format.",
+          "required": false,
+          "choices": [
+            {
+              "name": "TV",
+              "value": "TV"
+            },
+            {
+              "name": "TV Short",
+              "value": "TV_SHORT"
+            },
+            {
+              "name": "Movie",
+              "value": "MOVIE"
+            },
+            {
+              "name": "Special",
+              "value": "SPECIAL"
+            },
+            {
+              "name": "OVA",
+              "value": "OVA"
+            },
+            {
+              "name": "ONA",
+              "value": "ONA"
+            },
+            {
+              "name": "Music",
+              "value": "MUSIC"
+            },
+            {
+              "name": "Manga",
+              "value": "MANGA"
+            },
+            {
+              "name": "Novel",
+              "value": "NOVEL"
+            },
+            {
+              "name": "One Shot",
+              "value": "ONE_SHOT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "weekly",
+      "description": "Open this week's anime airing schedules.",
+      "type": 1,
+      "options": []
+    }
+  ],
+  "nsfw": false,
+  "dm_permission": true,
+  "default_member_permissions": null,
+  "contexts": null,
+  "integration_types": null
+}

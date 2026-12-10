@@ -53,7 +53,7 @@ func TestHelpPaginationOwnerConcurrencyAndExpiry(t *testing.T) {
 	if len(pages) != 4 || len(pages[0].Fields) != 5 || pages[3].Footer.Text != "Page 4 of 4" {
 		t.Fatalf("pages: %#v", pages)
 	}
-	view := &helpView{owner: 7, pages: pages}
+	view := &pageView{owner: 7, pages: pages}
 	private := func(_ discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
 		if data.(discord.MessageCreate).Flags != discord.MessageFlagEphemeral {
 			t.Error("ownership/expiry response not private")
