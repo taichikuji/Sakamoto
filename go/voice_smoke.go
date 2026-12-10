@@ -22,11 +22,84 @@ import (
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/disgo/voice"
+	"github.com/disgoorg/godave"
 	"github.com/disgoorg/godave/golibdave"
 	"github.com/disgoorg/snowflake/v2"
 )
 
-const voiceCommandName = "sakamoto-go-voice"
+const (
+	voiceCommandName     = "sakamoto-go-voice"
+	voiceStopCommandName = "sakamoto-go-voice-stop"
+	maxTestAudioFrames   = 180 * 50
+)
+
+type voiceTestSession struct {
+	mu      sync.Mutex
+	ctx     context.Context
+	cancel  context.CancelFunc
+	channel snowflake.ID
+	done    chan struct{}
+	closed  bool
+}
+
+func (s *voiceTestSession) begin(parent context.Context, channel snowflake.ID) (context.Context, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.ctx != nil || parent.Err() != nil {
+		return nil, false
+	}
+	s.ctx, s.cancel = context.WithCancel(parent)
+	s.channel = channel
+	s.done = make(chan struct{})
+	return s.ctx, true
+}
+
+func (s *voiceTestSession) stop(channel snowflake.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.channel != channel {
+		return false
+	}
+	s.cancel()
+	return true
+}
+
+func (s *voiceTestSession) end(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx != ctx {
+		return
+	}
+	s.cancel()
+	close(s.done)
+	s.ctx, s.cancel, s.channel = nil, nil, 0
+}
+
+func (s *voiceTestSession) wait() {
+	s.mu.Lock()
+	s.closed = true
+	done := s.done
+	s.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// Delegate to real libdave and report the first non-passthrough frame, without logging keys or audio.
+type observedDAVE struct {
+	godave.Session
+	once sync.Once
+}
+
+func (s *observedDAVE) Encrypt(ssrc uint32, frame, encrypted []byte) (int, error) {
+	n, err := s.Session.Encrypt(ssrc, frame, encrypted)
+	if err == nil && n > len(frame) {
+		s.once.Do(func() {
+			slog.Info("DAVE encrypted Opus frame", "provider", "golibdave", "plain_bytes", len(frame), "encrypted_bytes", n)
+		})
+	}
+	return n, err
+}
 
 // Generated from a 660 Hz sine; 48 kHz stereo Opus, 20 ms per frame.
 //
@@ -34,8 +107,7 @@ const voiceCommandName = "sakamoto-go-voice"
 var testTone []byte
 
 func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
-	var busy sync.Mutex
-	var radio radioSession
+	var session voiceTestSession
 	listen := func(e *events.ApplicationCommandInteractionCreate) {
 		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
@@ -43,34 +115,37 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			return
 		}
 		switch data.CommandName() {
-		case "radio":
-			go radio.handle(ctx, e, guildID, data, &busy)
+		case voiceStopCommandName:
+			state, ok := e.Client().Caches.VoiceState(guildID, e.User().ID)
+			if !ok || state.ChannelID == nil || !session.stop(*state.ChannelID) {
+				voiceReply(ctx, e, "Join the active voice test's channel first.")
+				return
+			}
+			voiceReply(ctx, e, "Stopping the voice test and disconnecting.")
 			return
 		case voiceCommandName:
 		default:
 			return
 		}
+		client := e.Client()
+		state, ok := client.Caches.VoiceState(guildID, e.User().ID)
+		if !ok || state.ChannelID == nil {
+			voiceReply(ctx, e, "Join a voice channel first.")
+			return
+		}
+		channel, ok := client.Caches.Channel(*state.ChannelID)
+		if !ok || channel.Type() != discord.ChannelTypeGuildVoice {
+			voiceReply(ctx, e, "Join a regular voice channel, not a Stage.")
+			return
+		}
+		playCtx, accepted := session.begin(ctx, *state.ChannelID)
+		if !accepted {
+			voiceReply(ctx, e, "A voice test is already running.")
+			return
+		}
 		// Voice.Open needs the gateway to process state updates while it waits.
 		go func() {
-			if !busy.TryLock() {
-				voiceReply(ctx, e, "A voice test is already running.")
-				return
-			}
-			defer busy.Unlock()
-			if ctx.Err() != nil {
-				return
-			}
-			client := e.Client()
-			state, ok := client.Caches.VoiceState(guildID, e.User().ID)
-			if !ok || state.ChannelID == nil {
-				voiceReply(ctx, e, "Join a voice channel first.")
-				return
-			}
-			channel, ok := client.Caches.Channel(*state.ChannelID)
-			if !ok || channel.Type() != discord.ChannelTypeGuildVoice {
-				voiceReply(ctx, e, "Join a regular voice channel, not a Stage.")
-				return
-			}
+			defer session.end(playCtx)
 
 			ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 			err := e.DeferCreateMessage(true, rest.WithCtx(ack))
@@ -80,17 +155,22 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			}
 
 			result := "Could not prepare the mounted test clip. Check the bot logs."
-			prep, cancel := context.WithTimeout(ctx, 5*time.Second)
+			prep, cancel := context.WithTimeout(playCtx, 15*time.Second)
 			audio, name, err := loadMountedTestAudio(prep, "/test-audio")
 			cancel()
 			if err == nil {
-				try, cancel := context.WithTimeout(ctx, 20*time.Second)
+				slog.Info("Voice test starting", "channel_id", *state.ChannelID, "active_players", 1)
+				try, cancel := context.WithTimeout(playCtx, 210*time.Second)
 				err = playTestAudio(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID, audio)
 				cancel()
 				result = "Sent the " + name + " and requested disconnect."
 				if err != nil {
 					result = "Voice test failed. Check the bot logs and its Connect and Speak permissions."
 				}
+				if errors.Is(err, context.Canceled) {
+					result = "Voice test stopped and disconnected."
+				}
+				slog.Info("Voice test finished", "connection_removed", client.VoiceManager.GetConn(guildID) == nil, "active_players", 0)
 			}
 			if ctx.Err() != nil {
 				return
@@ -108,17 +188,26 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 	}
 
 	return []discord.SlashCommandCreate{
-		{Name: voiceCommandName, Description: "Play a short test clip or tone in your voice channel."},
-		radioCommand(),
+		{Name: voiceCommandName, Description: "Play the mounted local test track in your voice channel."},
+		{Name: voiceStopCommandName, Description: "Stop the local voice test and disconnect."},
 	}, []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
-		bot.WithVoiceManagerConfigOpts(voice.WithDaveSessionCreateFunc(golibdave.NewSession)),
+		bot.WithVoiceManagerConfigOpts(
+			voice.WithDaveSessionCreateFunc(func(logger *slog.Logger, user godave.UserID, callbacks godave.Callbacks) godave.Session {
+				return &observedDAVE{Session: golibdave.NewSession(logger, user, callbacks)}
+			}),
+			voice.WithConnConfigOpts(voice.WithConnEventHandlerFunc(func(_ voice.Gateway, op voice.Opcode, _ int, data voice.GatewayMessageData) {
+				if d, ok := data.(voice.GatewayMessageDataSessionDescription); ok {
+					slog.Info("Voice DAVE negotiated", "protocol_version", d.DaveProtocolVersion)
+				}
+				if op == voice.OpcodeResumed {
+					slog.Info("Voice gateway resumed automatically")
+				}
+			})),
+		),
 		bot.WithEventListenerFunc(listen),
-	}, func() {
-		busy.Lock()
-		busy.Unlock()
-	}
+	}, session.wait
 }
 
 func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCreate, content string) {
@@ -145,7 +234,7 @@ func loadTestAudio(path string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	const maxBytes = 250 * (1275 + 4)
+	const maxBytes = maxTestAudioFrames * (1275 + 4)
 	if !info.Mode().IsRegular() || info.Size() > maxBytes {
 		return nil, "", errors.New("test clip is not a small regular file")
 	}
@@ -170,8 +259,8 @@ func validateTestAudio(audio []byte) error {
 		return errors.New("test clip is empty")
 	}
 	for count := 0; len(audio) > 0; count++ {
-		if count == 250 {
-			return errors.New("test clip is longer than five seconds")
+		if count == maxTestAudioFrames {
+			return errors.New("test clip is longer than three minutes")
 		}
 		if len(audio) < 4 {
 			return errors.New("truncated test clip frame header")
@@ -238,12 +327,23 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 	}
 	cancel()
 	ticks.Reset(20 * time.Millisecond)
+	playbackStarted := time.Now()
+	sent := 0
 	send := func(frame []byte) error {
+		for !conn.DAVE().Ready() {
+			if err := waitFrame(); err != nil {
+				return err
+			}
+		}
 		if err := waitFrame(); err != nil {
 			return err
 		}
 		if _, err := conn.UDP().Write(frame); err != nil {
 			return fmt.Errorf("write voice audio: %w", err)
+		}
+		sent++
+		if sent == 1 || sent%500 == 0 {
+			slog.Info("Voice playback progress", "frames", sent, "elapsed", time.Since(playbackStarted).Round(time.Millisecond), "dave_ready", conn.DAVE().Ready())
 		}
 		return nil
 	}

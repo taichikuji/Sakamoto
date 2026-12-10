@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
@@ -28,6 +29,31 @@ func TestMountedWAV(t *testing.T) {
 	}
 	if conn.udp.audio != 26 || conn.udp.silence != 5 || !conn.closed {
 		t.Fatalf("unexpected WAV playback lifecycle: %+v", conn)
+	}
+}
+
+func TestFullLengthWAVFitsPlaybackLimit(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("FFmpeg is required")
+	}
+	path := filepath.Join(t.TempDir(), "three-minutes.wav")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono", "-t", "180", "-c:a", "pcm_s16le", path).CombinedOutput(); err != nil {
+		t.Fatalf("generate WAV: %v: %s", err, out)
+	}
+	audio, err := loadTestWAV(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := 0
+	for len(audio) > 0 {
+		n := int(binary.LittleEndian.Uint32(audio[:4]))
+		audio = audio[4+n:]
+		frames++
+	}
+	if frames != maxTestAudioFrames {
+		t.Fatalf("frames = %d, want %d", frames, maxTestAudioFrames)
 	}
 }
 

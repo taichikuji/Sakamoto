@@ -4,3 +4,5 @@
 !go.sum
 !*.go
 !test-tone.opusframes
+!test-chime.opusframes
+!test-chime.wav

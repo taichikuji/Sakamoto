@@ -7,7 +7,7 @@
 
 ## Acceptance
 
-Before each slice, capture the pinned Python contract: inputs, visibility, permissions, responses/errors, state, and cleanup. Accept it only after focused tests, `gofmt`, `go test`, `go vet`, race checks where relevant, and the required real Discord/ARM64 verification pass. Describe intentional differences and Python bugs in the notes. Do not start the next slice with a failed or missing gate.
+Before each slice, capture the pinned Python contract: inputs, visibility, permissions, responses/errors, state, and cleanup. Accept it only after focused tests, `gofmt`, `go test`, `go vet`, race checks where relevant, and the required real Discord/ARM64 verification pass. Describe intentional differences and Python bugs in the notes. Per the latest instruction, missing voice validation blocks dependent audio features only: continue independent slices and commit tested work locally. Never equate tests, registration or simulations with real user validation.
 
 Base contract: `/sakamoto-go` takes no arguments and privately replies `Sakamoto-Go is online.` to members allowed to use application commands in the selected test guild; it adds no owner/moderator restriction. DMs, other guilds and unknown commands are ignored. Missing/invalid configuration fails without registering commands; an ambiguous guild list requires explicit selection. Discord response failures propagate to the warning log. This is a new migration probe, not a Python command port. SIGINT/SIGTERM close the Discord client with a five-second timeout; the foreground container is removed. Guild command registrations remain and are upserted on restart.
 
@@ -27,7 +27,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
 - [ ] AniList: anime/manga/character/user, rankings, link-only weekly, caches and API errors.
 - [ ] Steam: account link and joinable-game lobby; optional-token isolation.
-- [ ] **Voice prerequisite:** sustained local track with real DAVE on ARM64; interrupted connection recovers without duplicate playback; stop cleans processes and connection. Inherited short voice tests are insufficient.
+- [ ] **Voice prerequisite — OPEN:** local piano exceeded 80 seconds with real DAVE on ARM64; live duplicate start was rejected and explicit stop removed voice/processes. An eight-second test-container network cut aborted playback instead of recovering automatically; an earlier `missing key ratchet` cutoff also remains unresolved. Tested harness may be committed under the latest instruction; this does not accept voice.
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
 - [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
 - [ ] Persistence migration/rollback and production deployment, only after feature acceptance and explicit authorization.

@@ -40,11 +40,11 @@ development-guild test on Linux ARM64; see [migration notes](../MIGRATION-NOTES.
 Never run two instances with the same development token. The base upserts its
 guild commands without deleting unrelated registrations from previous experiments.
 
-## Inherited voice experiments (unaccepted)
+## Local voice gate (unaccepted until live checks pass)
 
-These are not a completed voice port. They require Connect and Speak in a
-regular voice channel. Selecting a local audio file enables the old voice
-Docker target and its `/sakamoto-go-voice` and `/radio` commands.
+Use Connect and Speak in a regular test voice channel. Selecting a local audio
+file enables the native voice Docker target, `/sakamoto-go-voice`, and
+`/sakamoto-go-voice-stop`. This test does not enable radio, queues or providers.
 
 To test a regular WAV instead, stop that container and start it with:
 
@@ -52,19 +52,33 @@ To test a regular WAV instead, stop that container and start it with:
 bash go/init-docker.sh go/test-chime.wav
 ```
 
-The same command plays two rising notes and disconnects. The launcher
-mounts only the selected file, read-only. FFmpeg in the container converts
-the first five seconds of a WAV (up to 5 MiB) into 20 ms Opus packets. The
-existing `go/test-chime.opusframes` still works without conversion. This
-test does not accept paths or URLs from Discord.
+The bundled chime only checks a short join/leave; it cannot pass the gate.
+For acceptance, supply a real local track and listen for at least 60 seconds.
+The launcher mounts only the selected file, read-only. FFmpeg converts up to
+180 seconds of a WAV (maximum 40 MiB) into 20 ms Opus packets, then exits before
+playback. Length-prefixed `.opusframes` files also work. Discord cannot supply
+paths or URLs. A missing file still falls back to the inherited tone, which
+does not count as evidence.
 
-### Inherited live radio
+Run `/sakamoto-go-voice` twice during playback: the second request must be
+rejected while the first continues. `/sakamoto-go-voice-stop` must be called
+from the same voice channel and cancels preparation/playback, closes voice and
+releases the test session after cleanup. SIGTERM also waits for this cleanup.
 
-With the explicit audio-file launch above and developer token, join a voice channel and run
-`/radio search query:BBC Radio 6 Music`. It plays the first station match from
-Radio Garden. Use `/radio stop` from the same voice channel to disconnect.
-The voice test and radio cannot run at the same time. Autocomplete, random
-station selection and queues are not part of this slice.
+Require the logs `Voice DAVE negotiated` with protocol > 0 and
+`DAVE encrypted Opus frame` from the real golibdave provider. Progress logs and
+audible music must persist past 60 seconds. Then temporarily interrupt only
+the test container's network and restore it; require audible automatic recovery
+without another slash command or manual rejoin. A clean failure closes voice
+but does not pass recovery. Record the actual result in `MIGRATION-NOTES.md`.
+
+Latest live result: sustained encrypted audio, duplicate rejection and explicit
+stop cleanup passed; network interruption ended playback instead of recovering.
+An earlier key-ratchet failure is also unresolved. The voice gate stays open.
+
+Inherited radio code remains behind the build tag for later review; this
+launcher no longer registers or handles it. Existing Discord registrations from
+older experiments are not deleted automatically.
 
 ## Native builds and offline checks
 

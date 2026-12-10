@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -134,7 +135,7 @@ func TestRejectMalformedTestAudio(t *testing.T) {
 		"oversize frame":  {0xff, 0xff, 0xff, 0xff, 0xfc},
 		"wrong duration":  {2, 0, 0, 0, 0xf4, 0xff},
 		"multi-frame":     {2, 0, 0, 0, 0xfd, 0xff},
-		"too many frames": bytes.Repeat(frame, 251),
+		"too many frames": bytes.Repeat(frame, maxTestAudioFrames+1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.opusframes")
@@ -145,5 +146,96 @@ func TestRejectMalformedTestAudio(t *testing.T) {
 				t.Fatal("invalid clip accepted")
 			}
 		})
+	}
+}
+
+func TestLongLocalTrackBounds(t *testing.T) {
+	frame := []byte{2, 0, 0, 0, 0xfc, 0xff}
+	if err := validateTestAudio(bytes.Repeat(frame, maxTestAudioFrames)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPlaybackCancellationClosesConnection(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	conn := &testToneConn{ready: true}
+	reads := 0
+	err := playVoiceFrames(ctx, conn, 42, func() ([]byte, error) {
+		reads++
+		if reads == 2 {
+			cancel()
+		}
+		return []byte{0xfc, 0xff}, nil
+	}, nil)
+	if !errors.Is(err, context.Canceled) || !conn.closed || conn.udp.audio != 1 {
+		t.Fatalf("cancellation: err=%v, conn=%+v", err, conn)
+	}
+}
+
+func TestVoiceTestSessionOwnership(t *testing.T) {
+	var session voiceTestSession
+	var wg sync.WaitGroup
+	accepted := make(chan context.Context, 10)
+	for range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ctx, ok := session.begin(context.Background(), 42); ok {
+				accepted <- ctx
+			}
+		}()
+	}
+	wg.Wait()
+	close(accepted)
+	if len(accepted) != 1 {
+		t.Fatalf("active players = %d, want 1", len(accepted))
+	}
+	first := <-accepted
+	if session.stop(99) || first.Err() != nil {
+		t.Fatal("another channel stopped playback")
+	}
+	if !session.stop(42) || first.Err() != context.Canceled {
+		t.Fatal("stop did not cancel playback")
+	}
+	if _, ok := session.begin(context.Background(), 42); ok {
+		t.Fatal("replacement started before cleanup")
+	}
+	session.end(first)
+	second, ok := session.begin(context.Background(), 42)
+	if !ok {
+		t.Fatal("could not start after cleanup")
+	}
+	session.end(first)
+	if second.Err() != nil {
+		t.Fatal("stale completion cancelled the replacement")
+	}
+	session.end(second)
+	session.wait()
+	if _, ok := session.begin(context.Background(), 42); ok {
+		t.Fatal("started after shutdown")
+	}
+}
+
+func TestVoiceTestShutdownWaitsForCleanup(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	var session voiceTestSession
+	ctx, ok := session.begin(parent, 42)
+	if !ok {
+		t.Fatal("could not start")
+	}
+	done := make(chan struct{})
+	go func() { session.wait(); close(done) }()
+	cancel()
+	select {
+	case <-done:
+		t.Fatal("shutdown returned before cleanup")
+	default:
+	}
+	session.end(ctx)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not finish")
 	}
 }

@@ -2,10 +2,11 @@ FROM golang:1.27-trixie AS text-build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go test-tone.opusframes ./
+COPY *.go test-tone.opusframes test-chime.opusframes test-chime.wav ./
 RUN CGO_ENABLED=0 go build -trimpath -o /out/sakamoto-go .
 
 FROM text-build AS build
+COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends curl pkg-config unzip && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
@@ -20,6 +21,7 @@ RUN set -eu; \
     mkdir -p /opt/dave/lib/pkgconfig; \
     printf 'Name: dave\nDescription: Discord libdave\nVersion: 1.1.0\nLibs: -L/opt/dave/lib -ldave\nCflags: -I/opt/dave/include/dave\n' >/opt/dave/lib/pkgconfig/dave.pc
 ENV PKG_CONFIG_PATH=/opt/dave/lib/pkgconfig
+ENV LD_LIBRARY_PATH=/opt/dave/lib
 RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke -o /out/sakamoto-go .
 
 FROM debian:trixie-slim AS runtime

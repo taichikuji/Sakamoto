@@ -28,6 +28,6 @@ Run focused tests for changed behavior, including audio tests for music or audio
 - Reuse working Go code and DisGo. Keep optional integrations isolated; add no architecture or dependencies for future slices.
 - Use only the development token and selected test guild. Never register global commands during migration. The default container is text-only; inherited voice/radio experiments are not proof of parity.
 - From `go/`, run `gofmt -w` on changed Go files, `go test ./...`, and `go vet ./...`. Run `go test -race ./...` for shared-state changes. For native voice checks, also run `CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...` as documented in `go/README.md`.
-- Validate startup, an actual command, and clean shutdown in Linux ARM64 with Discord before accepting the base. Do not advance while a required check is missing.
+- Validate startup, an actual command, and clean shutdown in Linux ARM64 with Discord before accepting the base. A missing gate blocks its dependents, not unrelated slices. Track tests, real Discord checks and human validation separately; never label a test-only slice production-accepted.
 - Before queue/YouTube work, prove sustained local-track playback with real DAVE in Discord on ARM64, recovery after connection loss without a duplicate player, and process/connection cleanup on stop. A beep, mocks, or cross-compilation do not pass this gate.
 - Every background operation needs cancellation and an exit path; stale callbacks must not affect a replacement session. Verify concurrency when a slice introduces shared state.

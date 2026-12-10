@@ -20,19 +20,20 @@ func loadTestWAV(ctx context.Context, path string) ([]byte, error) {
 	}
 	defer file.Close()
 
-	const sizeLimit = 5 << 20
+	const sizeLimit = 40 << 20
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > sizeLimit {
-		return nil, errors.New("test WAV must be a regular file no larger than 5 MiB")
+		return nil, errors.New("test WAV must be a regular file no larger than 40 MiB")
 	}
 
+	// Reserve one packet for libopus's final padding when limiting input duration.
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error",
 		"-protocol_whitelist", "pipe", "-f", "wav", "-i", "pipe:0",
 		"-map", "0:a:0", "-ac", "2", "-ar", "48000", "-c:a", "libopus",
-		"-frame_duration", "20", "-frames:a", "250", "-f", "ogg", "pipe:1")
+		"-frame_duration", "20", "-t", fmt.Sprint(float64(maxTestAudioFrames-1)/50), "-f", "ogg", "pipe:1")
 	cmd.Stdin = io.LimitReader(file, sizeLimit)
 	ogg, err := cmd.Output()
 	if err != nil {
@@ -56,8 +57,8 @@ func readTestOpus(ogg []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if n == 250 {
-			return nil, errors.New("test clip is longer than five seconds")
+		if n == maxTestAudioFrames {
+			return nil, errors.New("test clip is longer than three minutes")
 		}
 		audio = binary.LittleEndian.AppendUint32(audio, uint32(len(packet)))
 		audio = append(audio, packet...)
