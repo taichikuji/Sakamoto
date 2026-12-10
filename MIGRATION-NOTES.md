@@ -49,6 +49,14 @@
 ## Autonomous migration continuation
 
 - Latest instruction authorizes local commits per tested slice, no repeated human test requests, and continuing independent work when voice blocks. First inspect `/play` URL and `/stop`; queue/search/skip remain dependent on a working basic voice path. Register in the selected development guild only; simulate moderation effects rather than affecting other members.
+- Saved the previously tested native harness as `63d47f1`; voice acceptance remains OPEN. This supersedes the earlier conditional no-commit instruction, not the failed live evidence.
+
+### Direct URL / stop preview
+
+- Read pinned `music.py` play/stop, `_audio_engine.py` channel checks/disconnect and their focused tests before implementation. Success remains public; preflight/source failures are private; no owner/moderator restriction. Stop requires the active channel and waits for cleanup. A delayed stop checks the original session identity and cannot cancel a replacement; stop during HTTP loading prevents a late join.
+- Reused the inherited HTTP-to-FFmpeg-to-Opus path by extracting it from radio into `voice_stream.go`, and moved the existing public-address dial/redirect guard into `audio_http.go`. Existing radio tests still exercise the shared path; radio is not registered. FFmpeg only receives bytes, not URLs; HTTP, stream watchdog and process lifetime follow cancellation.
+- Deliberate partial scope: direct HTTP(S) MP3/AAC/Ogg/FLAC/WAV only. No queue, extractor/search, Stage support or invented duration/title metadata: the filename is the fallback display title. Busy playback is rejected until the queue slice. Python's full source resolver and playlist/control/cache behavior stay pending.
+- Automated ARM64/Go 1.27.5: default tests/vet plus native tagged tests/vet/race passed. Tests include command-entry preflight visibility, ordinary-member fixtures, channel conflicts, real local HTTP+FFmpeg streaming with simulated voice, stop during loading, and stale-stop protection. No claim of real slash-command playback; that is blocked by the open voice gate and pending human listening. Continue with independent features rather than queue/search/skip.
 
 ## Remaining gates
 

@@ -60,7 +60,7 @@ func TestRadioPlaybackAndCancellation(t *testing.T) {
 	defer stop()
 	conn := &testToneConn{ready: true}
 	started := false
-	err = playRadio(play, http.DefaultClient, streamURL, func() (voice.Conn, error) { return conn, nil }, 42, func() {
+	err = playAudioURL(play, http.DefaultClient, streamURL, func() (voice.Conn, error) { return conn, nil }, 42, func() {
 		started = true
 		time.AfterFunc(500*time.Millisecond, stop)
 	})
@@ -75,7 +75,7 @@ func TestRadioRejectsFailedResponseBeforeJoining(t *testing.T) {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 	}))
 	defer srv.Close()
-	err := playRadio(context.Background(), srv.Client(), srv.URL, func() (voice.Conn, error) {
+	err := playAudioURL(context.Background(), srv.Client(), srv.URL, func() (voice.Conn, error) {
 		t.Fatal("joined voice before audio was ready")
 		return nil, nil
 	}, 42, func() { t.Fatal("reported that radio started") })
@@ -100,12 +100,12 @@ func TestGardenSearchDistinguishesNoMatchAndBlocked(t *testing.T) {
 
 func TestRadioStreamRejectsNonPublicAddresses(t *testing.T) {
 	for _, address := range []string{"127.0.0.1", "::ffff:127.0.0.1", "10.0.1.1", "169.254.169.254", "100.64.10.1", "fd00::10", "2002:7f00:1::1", "64:ff9b::a00:1"} {
-		if publicRadioIP(netip.MustParseAddr(address)) {
+		if publicAudioIP(netip.MustParseAddr(address)) {
 			t.Errorf("accepted %s", address)
 		}
 	}
 	for _, address := range []string{"8.8.8.8", "2606:4700:4700::1111"} {
-		if !publicRadioIP(netip.MustParseAddr(address)) {
+		if !publicAudioIP(netip.MustParseAddr(address)) {
 			t.Errorf("rejected %s", address)
 		}
 	}

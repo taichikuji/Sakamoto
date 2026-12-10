@@ -13,6 +13,14 @@ Base contract: `/sakamoto-go` takes no arguments and privately replies `Sakamoto
 
 ## Checklist
 
+Validation is tracked separately: **T** = automated tests, **D** = actual Discord behavior, **U** = human confirmation still required. Registration alone is not D. Unchecked features are not production accepted.
+
+| Slice | T | D | U / blocker |
+| --- | --- | --- | --- |
+| Base, `/info` | pass | pass | none for accepted scope |
+| Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
+| `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
+
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
@@ -29,5 +37,6 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] Steam: account link and joinable-game lobby; optional-token isolation.
 - [ ] **Voice prerequisite — OPEN:** local piano exceeded 80 seconds with real DAVE on ARM64; live duplicate start was rejected and explicit stop removed voice/processes. An eight-second test-container network cut aborted playback instead of recovering automatically; an earlier `missing key ratchet` cutoff also remains unresolved. Tested harness may be committed under the latest instruction; this does not accept voice.
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
+- [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
 - [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
 - [ ] Persistence migration/rollback and production deployment, only after feature acceptance and explicit authorization.

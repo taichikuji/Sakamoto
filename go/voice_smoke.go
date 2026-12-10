@@ -64,6 +64,25 @@ func (s *voiceTestSession) stop(channel snowflake.ID) bool {
 	return true
 }
 
+func (s *voiceTestSession) current() (snowflake.ID, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil {
+		return 0, nil
+	}
+	return s.channel, s.done
+}
+
+func (s *voiceTestSession) stopIfCurrent(channel snowflake.ID, done <-chan struct{}) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.channel != channel || s.done != done {
+		return false
+	}
+	s.cancel()
+	return true
+}
+
 func (s *voiceTestSession) end(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,6 +131,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
+			return
+		}
+		if data.CommandName() == "play" || data.CommandName() == "stop" {
+			handleMusic(ctx, e, guildID, data, &session)
 			return
 		}
 		switch data.CommandName() {
@@ -187,10 +210,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 		}()
 	}
 
-	return []discord.SlashCommandCreate{
+	return append([]discord.SlashCommandCreate{
 		{Name: voiceCommandName, Description: "Play the mounted local test track in your voice channel."},
 		{Name: voiceStopCommandName, Description: "Stop the local voice test and disconnect."},
-	}, []bot.ConfigOpt{
+	}, musicCommands()...), []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
 		bot.WithVoiceManagerConfigOpts(
