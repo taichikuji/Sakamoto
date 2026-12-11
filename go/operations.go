@@ -74,7 +74,11 @@ func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild 
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Synced %d commands guild %s.\n\n**Note:** Restart Discord client to see changes.", len(synced), guild), nil
+	message := fmt.Sprintf("Synced %d commands guild %s.", len(synced), guild)
+	if len(synced) == 0 {
+		message = fmt.Sprintf("No commands synced guild %s.", guild)
+	}
+	return message + "\n\n**Note:** Restart Discord client to see changes.", nil
 }
 
 func configureOperations(ctx context.Context, shutdown context.CancelFunc, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) bot.ConfigOpt {

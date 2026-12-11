@@ -1,0 +1,42 @@
+[
+  {
+    "input": "<@3> sync",
+    "matched": true
+  },
+  {
+    "input": "<@!3> SYNC",
+    "matched": true
+  },
+  {
+    "input": "<@3> sync extra",
+    "matched": true
+  },
+  {
+    "input": "<@3>  sync",
+    "matched": false
+  },
+  {
+    "input": "<@3>\tsync",
+    "matched": false
+  },
+  {
+    "input": "hello <@3> sync",
+    "matched": false
+  },
+  {
+    "input": "<@4> sync",
+    "matched": false
+  },
+  {
+    "input": "<@3> sync\nextra",
+    "matched": true
+  },
+  {
+    "input": "<@3> ſync",
+    "matched": true
+  },
+  {
+    "input": "<@3> synchronize",
+    "matched": false
+  }
+]

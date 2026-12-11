@@ -118,6 +118,7 @@ func run(ctx context.Context, token, guild string) error {
 	opts = append(opts, voiceOpts...)
 	opts = append(opts, configureClear(ctx, testGuild))
 	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, owners))
+	opts = append(opts, configurePrefixSync(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners)...)
 	if stats != nil {
 		opts = append(opts, configureAnalytics(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners, stats))
 	}

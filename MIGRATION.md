@@ -25,7 +25,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/help` | 9 pinned-Python callback outputs (complete embeds/text/visibility), defaults, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
 | Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
 | `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
-| `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
+| `/shutdown`, `/sync` | owner/team checks, coalescing, mention-parser corpus/public reply and test-only sync simulations pass | pending command invocation | slash replies private; mention alias public; global sync intentionally disabled during migration |
 | `/analytics`, SQLite development state | Python-generated report cases, persistence/restart, 90-day UTC retention, concurrent recording/dedup and privacy schema pass | pending real report | owner-only report; no production DB was opened |
 | `/anilist anime`, `manga`, `character`, `user`, `top`, `weekly` | pinned-Python registration + 15 embeds/6 descriptions; cache/coalescing, autocomplete, filters, ownership/expiry, entry-point REST payloads and race pass; live provider pass | no real slash invocation yet | public results/private errors, paging/autocomplete and defer difference remain unaccepted |
 | `/steam link`, `/steam lobby` | pinned command/error/resolve/lobby/Markdown fixtures; private/public entry points, SQLite relink/restart/concurrency and optional secret wiring pass | not invoked | explicit development Steam key + real account/joinable game required; source-bug differences recorded |
@@ -74,7 +74,7 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `core.loader` | `/unload` | `extension: str` | Pending implementation and source-contract comparison. |
 | `core.loader` | `/reload` | `extension: str` | Pending implementation and source-contract comparison. |
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
-| `core.sync` | `/sync` | `—` | Test-guild API simulation; mention-prefix form and production global behavior pending. |
+| `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild-only API tests pass; real commands and production global scope pending. |
 | `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
 | `general.info` | `/info` | `—` | Real public dev embed confirmed; production title/platform review open, truthful Go runtime required. |
 | `integrations.anilist` | `/anilist anime` | `query: str` | Python registration + anime embeds/descriptions/cache tests; real autocomplete/pages and defer decision pending. |
