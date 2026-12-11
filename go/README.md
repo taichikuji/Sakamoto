@@ -90,7 +90,9 @@ but does not pass recovery. Record the actual result in `MIGRATION-NOTES.md`.
 
 Latest live result: sustained encrypted audio, duplicate rejection and explicit
 stop cleanup passed; network interruption ended playback instead of recovering.
-An earlier key-ratchet failure is also unresolved. The voice gate stays open.
+A bounded transient-network retry candidate now passes offline native tests,
+but has not passed the real interruption test. An earlier key-ratchet failure
+is also unresolved. The voice gate stays open.
 
 Inherited radio code remains behind the build tag for later review; this
 launcher does not register or handle it. Startup removes stale experiment commands

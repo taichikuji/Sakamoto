@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
@@ -353,16 +354,8 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 	playbackStarted := time.Now()
 	sent := 0
 	send := func(frame []byte) error {
-		for !conn.DAVE().Ready() {
-			if err := waitFrame(); err != nil {
-				return err
-			}
-		}
-		if err := waitFrame(); err != nil {
+		if err := sendVoiceFrame(ctx, conn, frame, waitFrame, 30*time.Second); err != nil {
 			return err
-		}
-		if _, err := conn.UDP().Write(frame); err != nil {
-			return fmt.Errorf("write voice audio: %w", err)
 		}
 		sent++
 		if sent == 1 || sent%500 == 0 {
@@ -392,4 +385,47 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 		}
 	}
 	return conn.SetSpeaking(ctx, 0)
+}
+
+// Keep one frame/player while the existing connection recovers. Each attempt
+// calls the SDK with plaintext Opus again, so its encryption nonce advances;
+// encrypted packets are never replayed. Crypto errors are never retried here.
+func sendVoiceFrame(ctx context.Context, conn voice.Conn, frame []byte, wait func() error, recoveryTimeout time.Duration) error {
+	var interrupted time.Time
+	var lastError error
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !interrupted.IsZero() && time.Since(interrupted) >= recoveryTimeout {
+			if lastError == nil {
+				lastError = errors.New("DAVE session did not become ready")
+			}
+			return fmt.Errorf("voice recovery timed out: %w", lastError)
+		}
+		if err := wait(); err != nil {
+			return err
+		}
+		if !conn.DAVE().Ready() {
+			if interrupted.IsZero() {
+				interrupted = time.Now()
+			}
+			continue
+		}
+		_, err := conn.UDP().Write(frame)
+		if err == nil {
+			if !interrupted.IsZero() {
+				slog.Info("Voice frame sending resumed", "interruption", time.Since(interrupted).Round(time.Millisecond), "active_players", 1)
+			}
+			return nil
+		}
+		if !errors.Is(err, syscall.ENETUNREACH) && !errors.Is(err, syscall.EHOSTUNREACH) && !errors.Is(err, syscall.ENETDOWN) && !errors.Is(err, syscall.ETIMEDOUT) {
+			return fmt.Errorf("write voice audio: %w", err)
+		}
+		lastError = err
+		if interrupted.IsZero() {
+			interrupted = time.Now()
+			slog.Warn("Voice network interrupted; retaining the current frame and player", "recovery_limit", recoveryTimeout)
+		}
+	}
 }

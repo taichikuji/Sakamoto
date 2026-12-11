@@ -6,9 +6,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -92,9 +97,13 @@ type testToneUDP struct {
 	voice.UDPConn
 	audio, silence int
 	err            error
+	write          func([]byte) (int, error)
 }
 
 func (u *testToneUDP) Write(frame []byte) (int, error) {
+	if u.write != nil {
+		return u.write(frame)
+	}
 	if u.err != nil {
 		return 0, u.err
 	}
@@ -104,6 +113,101 @@ func (u *testToneUDP) Write(frame []byte) (int, error) {
 		u.audio++
 	}
 	return len(frame), nil
+}
+
+func TestVoiceTransientNetworkRecoveryRetainsTheFrame(t *testing.T) {
+	conn := &testToneConn{ready: true}
+	reads, attempts, accepted := 0, 0, 0
+	frame := []byte{0xfc, 0xff}
+	conn.udp.write = func(got []byte) (int, error) {
+		attempts++
+		if !bytes.Equal(got, frame) && !bytes.Equal(got, voice.SilenceAudioFrame) {
+			t.Error("frame changed during recovery")
+		}
+		if reads != 1 && accepted == 0 {
+			t.Error("source advanced before current frame was sent")
+		}
+		if attempts < 3 {
+			return 0, &net.OpError{Op: "write", Net: "udp", Err: syscall.ENETUNREACH}
+		}
+		accepted++
+		return len(got), nil
+	}
+	err := playVoiceFrames(t.Context(), conn, 42, func() ([]byte, error) {
+		reads++
+		if reads == 1 {
+			return frame, nil
+		}
+		return nil, io.EOF
+	}, nil)
+	if err != nil || attempts != 8 || accepted != 6 || reads != 2 || !conn.closed {
+		t.Fatalf("err=%v attempts=%d sent=%d reads=%d closed=%t", err, attempts, accepted, reads, conn.closed)
+	}
+}
+
+func TestVoiceRecoveryDeadlineAndCancellation(t *testing.T) {
+	for _, cancelEarly := range []bool{false, true} {
+		t.Run(fmt.Sprint(cancelEarly), func(t *testing.T) {
+			conn := &testToneConn{ready: true, udp: testToneUDP{err: fmt.Errorf("wrapped: %w", syscall.EHOSTUNREACH)}}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			waits := 0
+			wait := func() error {
+				waits++
+				if cancelEarly && waits == 2 {
+					cancel()
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Millisecond):
+					return nil
+				}
+			}
+			err := sendVoiceFrame(ctx, conn, []byte{0xfc, 0xff}, wait, 5*time.Millisecond)
+			if cancelEarly {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, syscall.EHOSTUNREACH) || !strings.Contains(err.Error(), "timed out") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestVoiceRekeyWaitIsBounded(t *testing.T) {
+	for _, readyAfterWait := range []int{0, 3} {
+		conn := &testToneConn{}
+		waits := 0
+		err := sendVoiceFrame(t.Context(), conn, []byte{0xfc, 0xff}, func() error {
+			waits++
+			if waits == readyAfterWait {
+				conn.ready = true
+			}
+			time.Sleep(time.Millisecond)
+			return nil
+		}, 10*time.Millisecond)
+		if readyAfterWait == 0 {
+			if err == nil || !strings.Contains(err.Error(), "DAVE session did not become ready") {
+				t.Fatal(err)
+			}
+		} else if err != nil || conn.udp.audio != 1 {
+			t.Fatalf("err=%v sent=%d", err, conn.udp.audio)
+		}
+	}
+}
+
+func TestVoiceRecoveryNeverHidesCryptoOrClosedConnectionErrors(t *testing.T) {
+	for _, failure := range []error{errors.New("failed to encrypt packet: missing key ratchet"), net.ErrClosed, io.ErrShortWrite} {
+		attempts := 0
+		conn := &testToneConn{ready: true}
+		conn.udp.write = func([]byte) (int, error) { attempts++; return 0, failure }
+		err := sendVoiceFrame(t.Context(), conn, []byte{0xfc, 0xff}, func() error { return nil }, time.Second)
+		if !errors.Is(err, failure) || attempts != 1 {
+			t.Fatalf("error=%v attempts=%d", err, attempts)
+		}
+	}
 }
 
 func TestMountedTestAudio(t *testing.T) {
