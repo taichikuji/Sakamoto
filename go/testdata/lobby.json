@@ -1,0 +1,59 @@
+{
+  "command": {
+    "name": "lobby",
+    "description": "Dynamic voice lobby tools.",
+    "type": 1,
+    "options": [
+      {
+        "name": "set",
+        "description": "Set or clear the voice channel that creates dynamic lobbies.",
+        "type": 1,
+        "options": [
+          {
+            "type": 7,
+            "name": "channel",
+            "description": "The voice channel to use as a lobby generator. Leave empty to clear.",
+            "required": false,
+            "channel_types": [
+              2
+            ]
+          }
+        ]
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": 16,
+    "contexts": null,
+    "integration_types": null
+  },
+  "config": [
+    {
+      "name": "unset",
+      "existing": false,
+      "target": false,
+      "text": ":x: No lobby generator is set for this server.",
+      "private": true,
+      "success": false,
+      "generator": 0
+    },
+    {
+      "name": "clear",
+      "existing": true,
+      "target": false,
+      "text": ":white_check_mark: Lobby generator cleared.",
+      "private": true,
+      "success": true,
+      "generator": 0
+    },
+    {
+      "name": "set",
+      "existing": false,
+      "target": true,
+      "text": ":white_check_mark: **Generator** is now the lobby generator.",
+      "private": true,
+      "success": true,
+      "generator": 11
+    }
+  ]
+}

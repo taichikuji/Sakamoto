@@ -137,6 +137,13 @@ func run(ctx context.Context, token, guild string) error {
 		commands = append(commands, honeypotCommand())
 		opts = append(opts, configureHoneypot(ctx, testGuild, honey)...)
 	}
+	lobbies, lobbyErr := newLobbyStore(ctx, db)
+	if lobbyErr != nil {
+		slog.Warn("Lobby configuration unavailable; core commands remain enabled")
+	} else {
+		commands = append(commands, lobbyCommand())
+		opts = append(opts, configureLobbySettings(ctx, testGuild, lobbies))
+	}
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")

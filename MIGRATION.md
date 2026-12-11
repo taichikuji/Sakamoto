@@ -30,6 +30,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/anilist anime`, `manga`, `character`, `user`, `top`, `weekly` | pinned-Python registration + 15 embeds/6 descriptions; cache/coalescing, autocomplete, filters, ownership/expiry, entry-point REST payloads and race pass; live provider pass | no real slash invocation yet | public results/private errors, paging/autocomplete and defer difference remain unaccepted |
 | `/steam link`, `/steam lobby` | pinned command/error/resolve/lobby/Markdown fixtures; private/public entry points, SQLite relink/restart/concurrency and optional secret wiring pass | not invoked | explicit development Steam key + real account/joinable game required; source-bug differences recorded |
 | `/honeypot set`, `/honeypot log set`, message listener | source registration, 9 config replies/13 action outcomes, overwrite/role checks, restart, duplicate/race and compensating-unban tests pass | no real UI invocation yet; destructive actions always simulated | configuration/UI/log validation pending; simulation is not accepted moderation parity |
+| `/lobby set` configuration | pinned registration and three replies/default states; permission/private entry points, SQLite restart/cancellation/race pass | not invoked | room lifecycle/buttons are a separate pending slice; not equivalent as a complete feature |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -42,7 +43,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
 - [ ] `/analytics`: owner-only private report, actual aggregate outcomes, UTC retention (90 days), default 30/range 1–90, no user/guild IDs. T pass including restart/race; D/U pending.
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
-- [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.
+- [ ] `/lobby set`: generator configuration implemented and T pass against pinned outputs; D/U pending. Temporary Lobby creation, ownership/buttons and empty/ghost-room cleanup remain pending; configuration alone does not accept this feature.
 - [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.
 - [ ] Honeypot: configuration, permissions, cached SQLite settings, softban/cleanup outcomes and optional log implemented. T pass against pinned outputs; development bans/unbans/deletes remain simulated and logs say SIMULATION. Real configuration UI pending; no user was banned or message deleted.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
@@ -68,7 +69,7 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Pending implementation/comparison; voice gate blocks dependent audio only. |
 | `audio.radio` | `/radio search` | `query: str` | Pending implementation/comparison; voice gate blocks dependent audio only. |
 | `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
-| `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Pending implementation and source-contract comparison. |
+| `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private set-clear-unset outcomes and permission/persistence/race tests pass; actual room behavior/buttons and Discord UI pending. |
 | `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Three pinned-Python report fixtures and persistence/race tests; real owner UI pending. |
 | `core.loader` | `/load` | `extension: str` | Pending implementation and source-contract comparison. |
 | `core.loader` | `/unload` | `extension: str` | Pending implementation and source-contract comparison. |
