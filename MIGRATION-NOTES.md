@@ -163,3 +163,5 @@
 - The base and `/info` validations did not exercise native voice. The subsequent local voice gate is recorded separately above; it does not authorize music/provider expansion.
 - Audible native DAVE and a sustained send are demonstrated, but automatic recovery and the earlier key-ratchet failure prevent voice acceptance. Do not expand music until the complete gate passes.
 - The source declaration inventory is complete; behavior review remains per slice. Read each remaining feature and its tests immediately before porting it.
+
+- `/clear` parity review: pinned callback fixtures exposed a mention instead of `display_name`, system messages included by unfiltered deletion, and caller errors preceding bot-permission errors. Corrected those differences; wrong-channel rejection now follows the original private defer. Seven replies, eight permission cases and registration payload match; entry-point simulations, default tests/vet/race pass on ARM64. No real messages were deleted.

@@ -1,0 +1,136 @@
+{
+  "source": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "command": {
+    "name": "clear",
+    "description": "Remove messages in bulk. Defaults to 1 message.",
+    "type": 1,
+    "options": [
+      {
+        "type": 4,
+        "name": "amount",
+        "description": "Number of messages to remove (1–100). Defaults to 1.",
+        "required": false,
+        "min_value": 1,
+        "max_value": 100
+      },
+      {
+        "type": 6,
+        "name": "user",
+        "description": "Only remove messages authored by this member.",
+        "required": false
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": 8192,
+    "contexts": null,
+    "integration_types": null
+  },
+  "replies": [
+    {
+      "name": "default",
+      "count": 1,
+      "user": null,
+      "channel": "text",
+      "failure": false,
+      "text": ":wastebasket: Deleted 1 messages.",
+      "private": true
+    },
+    {
+      "name": "empty",
+      "count": 0,
+      "user": null,
+      "channel": "text",
+      "failure": false,
+      "text": ":wastebasket: Deleted 0 messages.",
+      "private": true
+    },
+    {
+      "name": "filtered nickname",
+      "count": 2,
+      "user": "Guild nickname",
+      "channel": "text",
+      "failure": false,
+      "text": ":wastebasket: Deleted 2 messages from Guild nickname.",
+      "private": true
+    },
+    {
+      "name": "filtered global name",
+      "count": 1,
+      "user": "Global name",
+      "channel": "text",
+      "failure": false,
+      "text": ":wastebasket: Deleted 1 messages from Global name.",
+      "private": true
+    },
+    {
+      "name": "filtered username",
+      "count": 0,
+      "user": "Username",
+      "channel": "text",
+      "failure": false,
+      "text": ":wastebasket: Deleted 0 messages from Username.",
+      "private": true
+    },
+    {
+      "name": "wrong channel",
+      "count": 0,
+      "user": null,
+      "channel": "voice",
+      "failure": false,
+      "text": ":x: This command can only be used in text channels.",
+      "private": true
+    },
+    {
+      "name": "partial failure",
+      "count": 2,
+      "user": null,
+      "channel": "text",
+      "failure": true,
+      "text": "Could not finish clearing messages. Some may already be deleted.",
+      "private": true
+    }
+  ],
+  "permissions": [
+    {
+      "caller": 0,
+      "bot": 0,
+      "text": "Sakamoto needs these permissions here: View Channel, Read Message History, Manage Messages."
+    },
+    {
+      "caller": 0,
+      "bot": 74752,
+      "text": "You need Manage Messages to use this command."
+    },
+    {
+      "caller": 8192,
+      "bot": 0,
+      "text": "Sakamoto needs these permissions here: View Channel, Read Message History, Manage Messages."
+    },
+    {
+      "caller": 8192,
+      "bot": 66560,
+      "text": "Sakamoto needs these permissions here: Manage Messages."
+    },
+    {
+      "caller": 8192,
+      "bot": 9216,
+      "text": "Sakamoto needs these permissions here: Read Message History."
+    },
+    {
+      "caller": 8192,
+      "bot": 73728,
+      "text": "Sakamoto needs these permissions here: View Channel."
+    },
+    {
+      "caller": 8192,
+      "bot": 74752,
+      "text": ""
+    },
+    {
+      "caller": 8866461766385663,
+      "bot": 8866461766385663,
+      "text": ""
+    }
+  ]
+}

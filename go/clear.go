@@ -36,9 +36,6 @@ func hasPermission(actual, need discord.Permissions) bool {
 }
 
 func clearPermissionError(caller, botPermissions discord.Permissions) string {
-	if !hasPermission(caller, discord.PermissionManageMessages) {
-		return "You need Manage Messages to use this command."
-	}
 	var missing []string
 	for _, p := range []struct {
 		permission discord.Permissions
@@ -50,6 +47,9 @@ func clearPermissionError(caller, botPermissions discord.Permissions) string {
 	}
 	if len(missing) > 0 {
 		return "Sakamoto needs these permissions here: " + strings.Join(missing, ", ") + "."
+	}
+	if !hasPermission(caller, discord.PermissionManageMessages) {
+		return "You need Manage Messages to use this command."
 	}
 	return ""
 }
@@ -76,7 +76,7 @@ func clearMessages(ctx context.Context, api clearAPI, channel snowflake.ID, amou
 			break
 		}
 		for _, message := range messages {
-			if user == 0 || (message.Author.ID == user && message.Type.Deleteable()) {
+			if message.Type.Deleteable() && (user == 0 || message.Author.ID == user) {
 				selected = append(selected, message)
 				if len(selected) == amount {
 					break
@@ -124,58 +124,74 @@ func configureClear(ctx context.Context, guild func() snowflake.ID) bot.ConfigOp
 		if !ok || data.CommandName() != "clear" || e.GuildID() == nil || *e.GuildID() != guild() || ctx.Err() != nil {
 			return
 		}
-		outcome := trackCommand(e)
-		reply := func(text string) {
-			outcome.finish(false)
-			_ = e.CreateMessage(discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}})
-		}
-		member := e.Member()
-		if member == nil {
-			reply(":x: This command can only be used in a server.")
-			return
-		}
-		botPermissions := discord.Permissions(0)
-		if p := e.AppPermissions(); p != nil {
-			botPermissions = *p
-		}
-		if text := clearPermissionError(member.Permissions, botPermissions); text != "" {
-			reply(text)
-			return
-		}
-		amount, present := data.OptInt("amount")
-		if !present {
-			amount = 1
-		}
-		if amount < 1 || amount > 100 {
-			reply(":x: Amount must be between 1 and 100.")
+		handleClear(ctx, e, data)
+	})
+}
+
+func handleClear(ctx context.Context, e *events.ApplicationCommandInteractionCreate, data discord.SlashCommandInteractionData) {
+	outcome := trackCommand(e)
+	reply := func(text string) {
+		outcome.finish(false)
+		_ = e.CreateMessage(discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}})
+	}
+	member := e.Member()
+	if member == nil {
+		reply(":x: This command can only be used in a server.")
+		return
+	}
+	botPermissions := discord.Permissions(0)
+	if p := e.AppPermissions(); p != nil {
+		botPermissions = *p
+	}
+	if text := clearPermissionError(member.Permissions, botPermissions); text != "" {
+		reply(text)
+		return
+	}
+	amount, present := data.OptInt("amount")
+	if !present {
+		amount = 1
+	}
+	if amount < 1 || amount > 100 {
+		reply(":x: Amount must be between 1 and 100.")
+		return
+	}
+	go func() {
+		defer outcome.finish(false)
+		work, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
 			return
 		}
 		switch e.Channel().Type() {
 		case discord.ChannelTypeGuildText, discord.ChannelTypeGuildNews, discord.ChannelTypeGuildPublicThread, discord.ChannelTypeGuildPrivateThread, discord.ChannelTypeGuildNewsThread:
 		default:
-			reply(":x: This command can only be used in text channels.")
+			message := ":x: This command can only be used in text channels."
+			_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(work))
 			return
 		}
-		go func() {
-			defer outcome.finish(false)
-			work, cancel := context.WithTimeout(ctx, 10*time.Minute)
-			defer cancel()
-			if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
+		user, _ := data.OptSnowflake("user")
+		name := ""
+		if user != 0 {
+			member, present := data.OptMember("user")
+			if !present {
+				message := "Could not finish clearing messages. Some may already be deleted."
+				_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(work))
 				return
 			}
-			user, _ := data.OptSnowflake("user")
-			count, err := clearMessages(work, e.Client().Rest, e.Channel().ID(), amount, user, time.Now())
-			message := fmt.Sprintf(":wastebasket: Deleted %d messages.", count)
-			if user != 0 {
-				message = fmt.Sprintf(":wastebasket: Deleted %d messages from <@%s>.", count, user)
-			}
-			if err != nil {
-				message = "Could not finish clearing messages. Some may already be deleted."
-			}
-			update, stop := context.WithTimeout(ctx, 5*time.Second)
-			defer stop()
-			_, replyErr := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
-			outcome.finish(err == nil && replyErr == nil)
-		}()
-	})
+			member.User = data.User("user")
+			name = member.EffectiveName()
+		}
+		count, err := clearMessages(work, e.Client().Rest, e.Channel().ID(), amount, user, time.Now())
+		message := fmt.Sprintf(":wastebasket: Deleted %d messages.", count)
+		if user != 0 {
+			message = fmt.Sprintf(":wastebasket: Deleted %d messages from %s.", count, name)
+		}
+		if err != nil {
+			message = "Could not finish clearing messages. Some may already be deleted."
+		}
+		update, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		_, replyErr := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
+		outcome.finish(err == nil && replyErr == nil)
+	}()
 }
