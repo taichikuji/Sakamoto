@@ -48,8 +48,10 @@ to check reconnection. These real checks, on ARM64, are required
 for acceptance; compilation and stand-in tests do not complete the milestone.
 
 `/info` reports uptime, server count, runtime, platform and project link in a
-public embed. Its inherited implementation passed parity checks and a real
-development-guild test on Linux ARM64; see [migration notes](../MIGRATION-NOTES.md).
+public embed. The original title and fields now match a pinned Python payload,
+with truthful Go runtime and native Linux OS/machine labels. The earlier public
+development reply passed on ARM64; final restored UI confirmation is pending.
+See [migration notes](../MIGRATION-NOTES.md).
 Never run two instances with the same development token. Startup replaces this
 development app's selected-guild catalogue in one request, removing stale
 registrations from previous experiments. Other apps and global commands are untouched.

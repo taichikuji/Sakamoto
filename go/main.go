@@ -81,7 +81,7 @@ func run(ctx context.Context, token, guild string) error {
 
 	commands := []discord.SlashCommandCreate{
 		{Name: commandName, Description: "Check that the experimental Go bot is online."},
-		{Name: "info", Description: "Learn about Sakamoto and check its uptime."},
+		infoCommand(),
 	}
 	readyGuilds := make(chan []discord.UnavailableGuild, 1)
 	var selected atomic.Uint64

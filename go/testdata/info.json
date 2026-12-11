@@ -1,0 +1,47 @@
+{
+  "source": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "command": {
+    "name": "info",
+    "description": "Learn about Sakamoto and check its uptime.",
+    "type": 1,
+    "options": [],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": null,
+    "contexts": null,
+    "integration_types": null
+  },
+  "embed": {
+    "fields": [
+      {
+        "inline": true,
+        "name": "Uptime",
+        "value": "1h 5m"
+      },
+      {
+        "inline": true,
+        "name": "Servers",
+        "value": "2"
+      },
+      {
+        "inline": true,
+        "name": "Runtime",
+        "value": "Python 3.14.5"
+      },
+      {
+        "inline": true,
+        "name": "OS",
+        "value": "Linux · aarch64"
+      },
+      {
+        "inline": true,
+        "name": "Project",
+        "value": "[GitHub](https://github.com/taichikuji/Sakamoto)"
+      }
+    ],
+    "flags": 0,
+    "color": 16724817,
+    "type": "rich",
+    "title": "Sakamoto"
+  }
+}

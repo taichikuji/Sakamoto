@@ -19,7 +19,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 | Slice | T | D | U / blocker |
 | --- | --- | --- | --- |
-| Base, `/info` development scope | pass | pass | final original presentation review still required; test branding is not production parity |
+| Base, `/info` development scope | pass | pass | original `/info` payload restored/tested; final real UI confirmation pending |
 | Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
 | `/help` | 9 pinned-Python callback outputs (complete embeds/text/visibility), defaults, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
@@ -38,7 +38,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 Pending reasons: queue/search/skip/provider playback and radio depend on the open basic voice gate. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration are still implementation slices unless their T/D/U row says otherwise; they are sequenced, not discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
-- [ ] `/info` final equivalence: development public response passed on ARM64. Recheck original presentation/OS labels, with truthful Go runtime; `Sakamoto-Go` title is only a development allowance.
+- [ ] `/info` final equivalence: development public response passed on ARM64. Original title, five fields and native OS/machine labels now match pinned payload; runtime truthfully says Go. Final restored UI confirmation pending.
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
 - [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
 - [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
@@ -78,7 +78,7 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
 | `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild-only API tests pass; real commands and production global scope pending. |
 | `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
-| `general.info` | `/info` | `—` | Real public dev embed confirmed; production title/platform review open, truthful Go runtime required. |
+| `general.info` | `/info` | `—` | Pinned full embed and registration match except truthful Go runtime; OS/machine independently checked against native uname. Earlier real public dev reply passed; restored presentation U pending. |
 | `integrations.anilist` | `/anilist anime` | `query: str` | Python registration + anime embeds/descriptions/cache tests; real autocomplete/pages and defer decision pending. |
 | `integrations.anilist` | `/anilist manga` | `query: str` | Python registration + manga embeds/cache tests; real reply/visibility and defer decision pending. |
 | `integrations.anilist` | `/anilist character` | `query: str` | Python registration + character embeds tests; real reply/buttons and defer decision pending. |

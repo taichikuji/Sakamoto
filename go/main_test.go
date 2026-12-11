@@ -64,7 +64,7 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 					t.Fatalf("unexpected response: %v, %#v", kind, data)
 				}
 				if tt.command == "info" {
-					if msg.Flags != 0 || len(msg.Embeds) != 1 || msg.Embeds[0].Title != "Sakamoto-Go" || msg.Embeds[0].Description != "" || msg.Embeds[0].Color != 0xFF3351 {
+					if msg.Flags != 0 || len(msg.Embeds) != 1 || msg.Embeds[0].Title != "Sakamoto" || msg.Embeds[0].Description != "" || msg.Embeds[0].Color != 0xFF3351 {
 						t.Fatalf("unexpected info response: %#v", msg)
 					}
 					fields := msg.Embeds[0].Fields
@@ -72,7 +72,7 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 						{"Uptime", "1h 5m"},
 						{"Servers", "2"},
 						{"Runtime", "Go " + strings.TrimPrefix(runtime.Version(), "go")},
-						{"OS", runtime.GOOS + " · " + runtime.GOARCH},
+						{"OS", infoPlatform()},
 						{"Project", "[GitHub](https://github.com/taichikuji/Sakamoto)"},
 					}
 					if len(fields) != len(want) {
