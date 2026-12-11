@@ -88,6 +88,7 @@ func run(ctx context.Context, token, guild string) error {
 	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
 	voiceCommands, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
 	pager := newMessagePager(ctx, testGuild)
+	var client *bot.Client
 	opts := []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
@@ -146,6 +147,15 @@ func run(ctx context.Context, token, guild string) error {
 		lobbyService = newLobbyRuntime(ctx, testGuild, lobbies)
 		opts = append(opts, lobbyService.options()...)
 	}
+	var votes *votekickRuntime
+	rejoin, voteErr := newRejoinBans(ctx, db)
+	if voteErr != nil {
+		slog.Warn("Voice Votekick unavailable; core commands remain enabled")
+	} else {
+		votes = newVotekickRuntime(ctx, testGuild, rejoin)
+		commands = append(commands, votekickCommand())
+		opts = append(opts, votes.options(func() *bot.Client { return client })...)
+	}
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")
@@ -163,6 +173,9 @@ func run(ctx context.Context, token, guild string) error {
 		}
 		if lobbyService != nil {
 			lobbyService.close()
+		}
+		if votes != nil {
+			votes.close()
 		}
 	}()
 
@@ -184,6 +197,9 @@ func run(ctx context.Context, token, guild string) error {
 	selected.Store(uint64(guildID))
 	if lobbyService != nil {
 		lobbyService.reconcile(client)
+	}
+	if votes != nil {
+		votes.resumeBans(client)
 	}
 	synced, err := replaceTestGuildCommands(startup, client.Rest, client.ApplicationID, guildID, commands)
 	if err != nil {

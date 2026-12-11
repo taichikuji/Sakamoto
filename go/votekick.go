@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -60,6 +61,8 @@ type voiceVote struct {
 	ended                               bool
 	epoch                               uint64
 	timer                               *time.Timer
+	outcome                             *commandOutcome
+	update                              func(context.Context, discord.Embed, []discord.LayoutComponent) error
 }
 
 func newVoiceVote(id, guild, channel, target, starter snowflake.ID, name string, required int) *voiceVote {
