@@ -151,4 +151,6 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `extensions.moderation.votekick` | `ModerationCog.cog_unload` |
 | `main` | `SakamotoCommandTree.interaction_check` |
 
+Startup presence: the original listening activity `Use /help to view all commands!` is now configured at login/re-identification; Go tests/vet/race pass, Discord profile rendering remains U.
+
 Startup obligations in `main.py`: independent extension loading, shared HTTP-session lifetime, guild-only interaction gate, private unhandled errors and ready presence. Audio completion callbacks and empty-channel cleanup, generator-channel creation, interactive controls, cache expiry and restart-safe Temporary Rejoin Bans are features even without slash commands. The full inventory stays in scope; read implementation/tests only as each slice starts.

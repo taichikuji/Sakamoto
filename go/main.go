@@ -90,7 +90,7 @@ func run(ctx context.Context, token, guild string) error {
 	pager := newMessagePager(ctx, testGuild)
 	var client *bot.Client
 	opts := []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds)),
+		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds), gateway.WithPresenceOpts(gateway.WithListeningActivity("Use /help to view all commands!"), gateway.WithOnlineStatus(discord.OnlineStatusOnline))),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
 		bot.WithEventListenerFunc(func(event *events.Ready) {
 			select {
