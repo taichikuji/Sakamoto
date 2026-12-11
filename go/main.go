@@ -122,6 +122,13 @@ func run(ctx context.Context, token, guild string) error {
 		opts = append(opts, configureAnalytics(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners, stats))
 	}
 	opts = append(opts, configureRedirect(ctx, testGuild)...)
+	steam, steamErr := newSteam(ctx, db, developmentSteamKey())
+	if steamErr != nil {
+		slog.Info("Steam integration unavailable", "reason", steamErr.Error())
+	} else {
+		commands = append(commands, steamCommand())
+		opts = append(opts, configureSteam(ctx, testGuild, steam))
+	}
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")

@@ -1,0 +1,317 @@
+{
+  "command": {
+    "name": "steam",
+    "description": "Steam account linking and lobby tools.",
+    "type": 1,
+    "options": [
+      {
+        "name": "link",
+        "description": "Link your Discord account to a Steam ID or vanity URL.",
+        "type": 1,
+        "options": [
+          {
+            "type": 3,
+            "name": "steam_identifier",
+            "description": "SteamID64, Steam profile URL, or vanity name.",
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "lobby",
+        "description": "Get a Steam lobby invite link if you're in a joinable game.",
+        "type": 1,
+        "options": []
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": null,
+    "contexts": null,
+    "integration_types": null
+  },
+  "httpErrors": [
+    {
+      "status": 400,
+      "text": ":x: Steam rejected the request (400 Bad Request). Please double-check the input and try again."
+    },
+    {
+      "status": 401,
+      "text": ":x: Steam denied access to the API key (401/403). Verify `STEAM_TOKEN`."
+    },
+    {
+      "status": 403,
+      "text": ":x: Steam denied access to the API key (401/403). Verify `STEAM_TOKEN`."
+    },
+    {
+      "status": 404,
+      "text": ":x: Steam API endpoint was not found (404). This command may need a bot update."
+    },
+    {
+      "status": 405,
+      "text": ":x: Steam rejected the HTTP method (405). This command may need a bot update."
+    },
+    {
+      "status": 429,
+      "text": ":x: Steam rate-limited this request (429). Please wait a moment and try again."
+    },
+    {
+      "status": 500,
+      "text": ":x: Steam had an internal server error (500). Please try again shortly."
+    },
+    {
+      "status": 503,
+      "text": ":x: Steam service is temporarily unavailable (503). Please try again later."
+    },
+    {
+      "status": 418,
+      "text": ":x: Steam API returned HTTP `418`. Please try again later."
+    }
+  ],
+  "resolve": [
+    {
+      "input": "76561198000000000",
+      "status": 200,
+      "response": {},
+      "id": "76561198000000000",
+      "reason": "",
+      "help": ""
+    },
+    {
+      "input": "https://steamcommunity.com/profiles/76561198000000000/",
+      "status": 200,
+      "response": {},
+      "id": "76561198000000000",
+      "reason": "",
+      "help": ""
+    },
+    {
+      "input": "steamcommunity.com/id/gaben",
+      "status": 200,
+      "response": {
+        "success": 1,
+        "steamid": "76561198000000000"
+      },
+      "id": "76561198000000000",
+      "reason": "",
+      "help": ""
+    },
+    {
+      "input": "gaben",
+      "status": 200,
+      "response": {
+        "success": 42
+      },
+      "id": "",
+      "reason": "Steam could not find that vanity profile name (success code 42).",
+      "help": ":x: Could not resolve `gaben` to a valid SteamID64.\nReason: Steam could not find that vanity profile name (success code 42).\nUse one of these formats:\n- 17-digit SteamID64 (example: `76561198000000000`)\n- Full Steam profile URL (`https://steamcommunity.com/id/<vanity>` or `/profiles/<steamid64>`)\n- Vanity name only (example: `gaben`)"
+    },
+    {
+      "input": "missing",
+      "status": 200,
+      "response": {
+        "success": 9,
+        "message": "No profile"
+      },
+      "id": "",
+      "reason": "Steam returned: `No profile`.",
+      "help": ":x: Could not resolve `missing` to a valid SteamID64.\nReason: Steam returned: `No profile`.\nUse one of these formats:\n- 17-digit SteamID64 (example: `76561198000000000`)\n- Full Steam profile URL (`https://steamcommunity.com/id/<vanity>` or `/profiles/<steamid64>`)\n- Vanity name only (example: `gaben`)"
+    },
+    {
+      "input": "unknown",
+      "status": 200,
+      "response": {
+        "success": 3
+      },
+      "id": "",
+      "reason": "Steam could not resolve this profile (success code `3`).",
+      "help": ":x: Could not resolve `unknown` to a valid SteamID64.\nReason: Steam could not resolve this profile (success code `3`).\nUse one of these formats:\n- 17-digit SteamID64 (example: `76561198000000000`)\n- Full Steam profile URL (`https://steamcommunity.com/id/<vanity>` or `/profiles/<steamid64>`)\n- Vanity name only (example: `gaben`)"
+    },
+    {
+      "input": "odd",
+      "status": 200,
+      "response": {},
+      "id": "",
+      "reason": "Steam returned an unexpected response while resolving this profile.",
+      "help": ":x: Could not resolve `odd` to a valid SteamID64.\nReason: Steam returned an unexpected response while resolving this profile.\nUse one of these formats:\n- 17-digit SteamID64 (example: `76561198000000000`)\n- Full Steam profile URL (`https://steamcommunity.com/id/<vanity>` or `/profiles/<steamid64>`)\n- Vanity name only (example: `gaben`)"
+    },
+    {
+      "input": "retry",
+      "status": 429,
+      "response": {},
+      "id": "",
+      "reason": ":x: Steam rate-limited this request (429). Please wait a moment and try again.",
+      "help": ":x: Could not resolve `retry` to a valid SteamID64.\nReason: Steam rate-limited this request (429). Please wait a moment and try again.\nUse one of these formats:\n- 17-digit SteamID64 (example: `76561198000000000`)\n- Full Steam profile URL (`https://steamcommunity.com/id/<vanity>` or `/profiles/<steamid64>`)\n- Vanity name only (example: `gaben`)"
+    }
+  ],
+  "lobbies": [
+    {
+      "player": {},
+      "linked": "76561198000000000",
+      "name": "Test Name",
+      "avatar": "https://example.test/avatar.png",
+      "text": ":x: You are not currently in a joinable game. Please start a game and try again.",
+      "embed": null,
+      "success": false
+    },
+    {
+      "player": {
+        "gameextrainfo": "**Game**",
+        "gameid": "570"
+      },
+      "linked": "76561198000000000",
+      "name": "Test Name",
+      "avatar": "https://example.test/avatar.png",
+      "text": ":information_source: You are currently playing ****Game**** (AppID: `570`), but you don't seem to be in a joinable lobby, or your lobby details are private.",
+      "embed": null,
+      "success": false
+    },
+    {
+      "player": {
+        "gameextrainfo": "**Game**",
+        "gameid": "570",
+        "lobbysteamid": "0"
+      },
+      "linked": "76561198000000000",
+      "name": "Test Name",
+      "avatar": "https://example.test/avatar.png",
+      "text": ":information_source: You are currently playing ****Game**** (AppID: `570`), but you don't seem to be in a joinable lobby, or your lobby details are private.",
+      "embed": null,
+      "success": false
+    },
+    {
+      "player": {
+        "gameextrainfo": "**Game**",
+        "gameid": "570",
+        "lobbysteamid": "123",
+        "personaname": "__Player__",
+        "profileurl": "https://example.test/profile",
+        "avatarfull": "https://example.test/steam.png"
+      },
+      "linked": "76561198000000000",
+      "name": "Test Name",
+      "avatar": "https://example.test/avatar.png",
+      "text": "",
+      "embed": {
+        "footer": {
+          "text": "Clicking this link requires Steam to be installed and running."
+        },
+        "thumbnail": {
+          "url": "https://example.test/steam.png"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": "Player",
+            "value": "[\\_\\_Player__](https://example.test/profile)"
+          },
+          {
+            "inline": true,
+            "name": "Game",
+            "value": "\\*\\*Game**\nAppID: `570`"
+          },
+          {
+            "inline": false,
+            "name": "Lobby Link",
+            "value": "[Join Lobby](https://taichikuji.github.io/redirector/?url=steam://joinlobby/570/123/76561198000000000)"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "title": "Steam Lobby Invite"
+      },
+      "success": true
+    },
+    {
+      "player": {
+        "gameid": "730",
+        "lobbysteamid": "456"
+      },
+      "linked": "76561198000000000",
+      "name": "Test Name",
+      "avatar": "https://example.test/avatar.png",
+      "text": "",
+      "embed": {
+        "footer": {
+          "text": "Clicking this link requires Steam to be installed and running."
+        },
+        "thumbnail": {
+          "url": "https://example.test/avatar.png"
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": "Player",
+            "value": "Test Name"
+          },
+          {
+            "inline": true,
+            "name": "Game",
+            "value": "Unknown Game\nAppID: `730`"
+          },
+          {
+            "inline": false,
+            "name": "Lobby Link",
+            "value": "[Join Lobby](https://taichikuji.github.io/redirector/?url=steam://joinlobby/730/456/76561198000000000)"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "title": "Steam Lobby Invite"
+      },
+      "success": true
+    }
+  ],
+  "escapes": [
+    {
+      "input": "**bold**",
+      "want": "\\*\\*bold**"
+    },
+    {
+      "input": "*single",
+      "want": "*single"
+    },
+    {
+      "input": "a_b_c",
+      "want": "a\\_b_c"
+    },
+    {
+      "input": "__under__",
+      "want": "\\_\\_under__"
+    },
+    {
+      "input": "||secret||",
+      "want": "\\|\\|secret||"
+    },
+    {
+      "input": "a\\b",
+      "want": "a\\\\b"
+    },
+    {
+      "input": "[text](https://example.test/a_b)",
+      "want": "\\[text](https://example.test/a_b)"
+    },
+    {
+      "input": "> quote\n# heading",
+      "want": "\\> quote\n\\# heading"
+    },
+    {
+      "input": "### heading\n- list",
+      "want": "\\### heading\n\\- list"
+    },
+    {
+      "input": "***",
+      "want": "***"
+    },
+    {
+      "input": "__a__ **b**",
+      "want": "\\_\\_a__ \\*\\*b**"
+    },
+    {
+      "input": "😀~strike~",
+      "want": "😀\\~strike~"
+    }
+  ]
+}

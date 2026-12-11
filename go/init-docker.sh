@@ -22,6 +22,11 @@ if [[ -n ${SAKAMOTO_GO_GUILD_ID:-} ]]; then
 fi
 
 mount=()
+integrations=()
+if [[ -n ${SAKAMOTO_GO_STEAM_TOKEN:-} ]]; then
+    export SAKAMOTO_GO_STEAM_TOKEN
+    integrations=(-f "$context/compose.steam.yml")
+fi
 export SAKAMOTO_GO_DOCKER_TARGET=text
 if (( $# == 1 )); then
     export SAKAMOTO_GO_DOCKER_TARGET=voice
@@ -36,4 +41,5 @@ if (( $# == 1 )); then
 fi
 
 exec docker compose --project-name sakamoto-go-migration --env-file "$dotenv" -f "$context/compose.yml" \
+    "${integrations[@]}" \
     run --rm --build --no-deps -T --name sakamoto-go-migration "${mount[@]}" "${guild[@]}" bot

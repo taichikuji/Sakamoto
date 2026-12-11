@@ -14,8 +14,6 @@ import (
 	"golang.org/x/text/cases"
 )
 
-var integrationHTTP = &http.Client{Timeout: 15 * time.Second}
-
 type aniResult map[string]any
 type aniError struct {
 	status  int

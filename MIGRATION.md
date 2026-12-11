@@ -28,6 +28,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
 | `/analytics`, SQLite development state | Python-generated report cases, persistence/restart, 90-day UTC retention, concurrent recording/dedup and privacy schema pass | pending real report | owner-only report; no production DB was opened |
 | `/anilist anime`, `manga`, `character`, `user`, `top`, `weekly` | pinned-Python registration + 15 embeds/6 descriptions; cache/coalescing, autocomplete, filters, ownership/expiry, entry-point REST payloads and race pass; live provider pass | no real slash invocation yet | public results/private errors, paging/autocomplete and defer difference remain unaccepted |
+| `/steam link`, `/steam lobby` | pinned command/error/resolve/lobby/Markdown fixtures; private/public entry points, SQLite relink/restart/concurrency and optional secret wiring pass | not invoked | explicit development Steam key + real account/joinable game required; source-bug differences recorded |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -45,7 +46,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Honeypot configuration, softban, post cleanup, optional log.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
 - [ ] AniList: all six commands implemented; source payload/embed fixtures and real provider requests pass. Discord buttons/autocomplete/visibility and private-defer difference pending. No equivalence claim yet.
-- [ ] Steam: account link and joinable-game lobby; optional-token isolation.
+- [ ] Steam: account linking and lobby implemented; source payload/output fixtures, isolated persistence and optional-token behavior T pass. Real provider/Discord/account/game checks pending development key; no production credential was used.
 - [ ] **Voice prerequisite — OPEN:** local piano exceeded 80 seconds with real DAVE on ARM64; live duplicate start was rejected and explicit stop removed voice/processes. An eight-second test-container network cut aborted playback instead of recovering automatically; an earlier `missing key ratchet` cutoff also remains unresolved. Tested harness may be committed under the latest instruction; this does not accept voice.
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
 - [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
@@ -81,8 +82,8 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `integrations.anilist` | `/anilist user` | `query: str` | Python registration + user embeds tests; real reply/visibility and defer decision pending. |
 | `integrations.anilist` | `/anilist top` | `media_type: str, year: app_commands.Range[int, 1900, 2100] \| None, genre: str \| None, season: str \| None, format: str \| None` | Python registration choices/bounds + filter/Rank tests; real filters/pages and defer decision pending. |
 | `integrations.anilist` | `/anilist weekly` | `—` | Python registration + exact private link text entry-point test; real slash reply pending. |
-| `integrations.steam` | `/steam link` | `steam_identifier: str` | Pending implementation and source-contract comparison. |
-| `integrations.steam` | `/steam lobby` | `—` | Pending implementation and source-contract comparison. |
+| `integrations.steam` | `/steam link` | `steam_identifier: str` | Pinned registration/eight resolution-help outputs and private entry-point/persistence tests pass; key/account real check pending. |
+| `integrations.steam` | `/steam lobby` | `—` | Pinned five lobby outputs/embeds, HTTP errors/Markdown and public entry-point tests pass; actual joinable game pending. |
 | `moderation.clear` | `/clear` | `amount: app_commands.Range[int, 1, 100], user: Member \| None` | Permission/range/filter/partial-failure simulations; exact Python response payload comparison still pending. |
 | `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |
 | `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |

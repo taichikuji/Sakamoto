@@ -126,39 +126,39 @@ func TestAniListCommandMatchesPinnedPython(t *testing.T) {
 	}
 	// These APIs omit false/null defaults differently. Preserve every nondefault
 	// field, option, choice, bound, description and ordering in this comparison.
-	var normalize func(any) any
-	normalize = func(value any) any {
-		switch v := value.(type) {
-		case map[string]any:
-			for k, item := range v {
-				emptyOptions := false
-				if options, ok := item.([]any); ok && k == "options" && len(options) == 0 {
-					emptyOptions = true
-				}
-				// SDK omits Discord's legacy default dm_permission=true; the
-				// handler independently excludes DMs like Python's guild-only tree.
-				if item == nil || item == false || emptyOptions || k == "dm_permission" && item == true {
-					delete(v, k)
-				} else {
-					v[k] = normalize(item)
-				}
-			}
-		case []any:
-			for i := range v {
-				v[i] = normalize(v[i])
-			}
-		}
-		return value
-	}
 	var want, got any
 	if err = json.Unmarshal(input, &want); err != nil {
 		t.Fatal(err)
 	}
 	gotJSON, _ := json.Marshal(anilistCommand())
 	_ = json.Unmarshal(gotJSON, &got)
-	if !reflect.DeepEqual(normalize(got), normalize(want)) {
+	if !reflect.DeepEqual(normalizeCommandPayload(got), normalizeCommandPayload(want)) {
 		t.Fatalf("command payload mismatch\ngot %s\nwant %s", gotJSON, input)
 	}
+}
+
+func normalizeCommandPayload(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		for k, item := range v {
+			emptyOptions := false
+			if options, ok := item.([]any); ok && k == "options" && len(options) == 0 {
+				emptyOptions = true
+			}
+			// SDK omits Discord's legacy default dm_permission=true; the
+			// handler independently excludes DMs like Python's guild-only tree.
+			if item == nil || item == false || emptyOptions || k == "dm_permission" && item == true {
+				delete(v, k)
+			} else {
+				v[k] = normalizeCommandPayload(item)
+			}
+		}
+	case []any:
+		for i := range v {
+			v[i] = normalizeCommandPayload(v[i])
+		}
+	}
+	return value
 }
 
 func TestAniListCacheCoalescesAndAutocompleteSeedsExactResult(t *testing.T) {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -72,38 +71,8 @@ func cleanAniDescription(value any, fallback string) string {
 	}
 	return short + "…" + close
 }
-func aniString(value any, fallback string) string {
-	if value == nil {
-		return fallback
-	}
-	switch v := value.(type) {
-	case string:
-		if v != "" {
-			return v
-		}
-	case json.Number:
-		if v != "0" {
-			return string(v)
-		}
-	case int:
-		if v != 0 {
-			return strconv.Itoa(v)
-		}
-	}
-	return fallback
-}
-func aniInt(value any) (int64, bool) {
-	switch v := value.(type) {
-	case json.Number:
-		n, err := v.Int64()
-		return n, err == nil
-	case int:
-		return int64(v), true
-	}
-	return 0, false
-}
 func aniLabel(value any) string {
-	text := aniString(value, "")
+	text := valueString(value, "")
 	if text == "" {
 		return "—"
 	}
@@ -133,7 +102,7 @@ func groupedInteger(value int64) string {
 	return sign + text
 }
 func aniCount(value any) string {
-	if n, ok := aniInt(value); ok {
+	if n, ok := jsonInteger(value); ok {
 		return groupedInteger(n)
 	}
 	return "—"
@@ -161,7 +130,7 @@ func aniEmbed(result aniResult, kind string, cached bool) discord.Embed {
 		}
 	}
 	if kind == "USER" {
-		embed.Title = cutRunes(aniString(result["name"], "Unknown user"), 256)
+		embed.Title = cutRunes(valueString(result["name"], "Unknown user"), 256)
 		embed.Description = cleanAniDescription(result["about"], "No profile bio available.")
 		stats := aniMap(result["statistics"])
 		for _, category := range []struct{ key, label, progress, unit string }{{"anime", ":tv: Anime", "episodesWatched", "episodes"}, {"manga", ":books: Manga", "chaptersRead", "chapters"}} {
@@ -169,7 +138,7 @@ func aniEmbed(result aniResult, kind string, cached bool) discord.Embed {
 			add(category.label, aniCount(values["count"])+" entries\n"+aniCount(values[category.progress])+" "+category.unit)
 		}
 		joined := "—"
-		if n, ok := aniInt(result["createdAt"]); ok {
+		if n, ok := jsonInteger(result["createdAt"]); ok {
 			joined = fmt.Sprintf("<t:%d:D>", n)
 		}
 		add(":date: Joined", joined)
@@ -179,11 +148,11 @@ func aniEmbed(result aniResult, kind string, cached bool) discord.Embed {
 	}
 	if kind == "CHARACTER" {
 		names := aniMap(result["name"])
-		title := aniString(names["full"], aniString(names["native"], "Unknown character"))
+		title := valueString(names["full"], valueString(names["native"], "Unknown character"))
 		embed.Title = cutRunes(title, 256)
 		embed.Description = cleanAniDescription(result["description"], "No synopsis available.")
-		add(":transgender_symbol: Gender", aniString(result["gender"], "—"))
-		add(":birthday: Age", aniString(result["age"], "—"))
+		add(":transgender_symbol: Gender", valueString(result["gender"], "—"))
+		add(":birthday: Age", valueString(result["age"], "—"))
 		add(":heart: Favourites", aniCount(result["favourites"]))
 		footer := "Character"
 		if native, ok := names["native"].(string); ok && native != title {
@@ -194,17 +163,17 @@ func aniEmbed(result aniResult, kind string, cached bool) discord.Embed {
 		return embed
 	}
 	titles := aniMap(result["title"])
-	embed.Title = cutRunes(aniString(titles["romaji"], aniString(titles["english"], aniString(titles["native"], "Unknown "+strings.ToLower(kind)))), 256)
+	embed.Title = cutRunes(valueString(titles["romaji"], valueString(titles["english"], valueString(titles["native"], "Unknown "+strings.ToLower(kind)))), 256)
 	embed.Description = cleanAniDescription(result["description"], "No synopsis available.")
 	score := "—"
-	if n, ok := aniInt(result["averageScore"]); ok {
+	if n, ok := jsonInteger(result["averageScore"]); ok {
 		score = fmt.Sprintf("%d/100", n)
 	}
 	add(":star: Score", score)
 	if kind == "ANIME" {
-		add(":clapper: Episodes", aniString(result["episodes"], "—"))
+		add(":clapper: Episodes", valueString(result["episodes"], "—"))
 	} else {
-		add(":books: Ch / Vol", aniString(result["chapters"], "—")+" / "+aniString(result["volumes"], "—"))
+		add(":books: Ch / Vol", valueString(result["chapters"], "—")+" / "+valueString(result["volumes"], "—"))
 	}
 	add(":satellite: Status", aniLabel(result["status"]))
 	footer := aniLabel(result["format"])

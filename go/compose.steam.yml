@@ -1,0 +1,11 @@
+services:
+  bot:
+    secrets:
+      - source: dev_steam_token
+        uid: "65534"
+        gid: "65534"
+        mode: 0400
+
+secrets:
+  dev_steam_token:
+    environment: SAKAMOTO_GO_STEAM_TOKEN

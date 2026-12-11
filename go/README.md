@@ -33,6 +33,13 @@ it. Python's database is not mounted. Owner `/analytics` reports only aggregate
 command outcomes with 90-day UTC retention, and `/sync` targets this test guild
 only. Test coverage and remaining human checks are tracked in `MIGRATION.md`.
 
+Steam is optional. For development, explicitly export `SAKAMOTO_GO_STEAM_TOKEN`
+in the launcher's environment; the optional Compose file passes it as a secret,
+not a container environment variable. The launcher does not read `STEAM_TOKEN`
+from Python's `.env`. Without a development key (or if its SQLite setup fails),
+Steam stays disabled and core commands still start. Links use only the separate
+development database. Never paste the key into chat or logs.
+
 Wait for `Sakamoto-Go is ready`, then run `/sakamoto-go` in the test server.
 Expect the private reply `Sakamoto-Go is online.` and the container log
 `Replied to Sakamoto-Go test command`. Stop with Ctrl-C: expect
