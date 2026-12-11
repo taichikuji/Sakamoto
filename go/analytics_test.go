@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -18,10 +19,10 @@ func TestAnalyticsReportsMatchPinnedPython(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Rows               []commandStats
-		Commands           []string
-		Title, Description string
-		Fields             []struct{ Name, Value string }
+		Rows     []commandStats
+		Commands []string
+		Embed    discord.Embed
+		Private  bool
 	}
 	if err = json.Unmarshal(b, &cases); err != nil {
 		t.Fatal(err)
@@ -32,14 +33,25 @@ func TestAnalyticsReportsMatchPinnedPython(t *testing.T) {
 			commands = append(commands, discord.SlashCommandCreate{Name: name, Description: "Example."})
 		}
 		got := analyticsEmbed(tt.Rows, 30, commands)
-		if got.Title != tt.Title || got.Description != tt.Description || len(got.Fields) != len(tt.Fields) {
-			t.Fatalf("report header: %#v", got)
+		if !tt.Private || !reflect.DeepEqual(got, tt.Embed) {
+			t.Errorf("complete embed differs: got %#v want %#v", got, tt.Embed)
 		}
-		for i, field := range got.Fields {
-			if field.Name != tt.Fields[i].Name || field.Value != tt.Fields[i].Value {
-				t.Fatalf("field %d=%#v want %#v", i, field, tt.Fields[i])
-			}
-		}
+	}
+}
+
+func TestAnalyticsRegistrationMatchesPinnedPython(t *testing.T) {
+	input, err := os.ReadFile("testdata/analytics-command.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err = json.Unmarshal(input, &want); err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(analyticsCommand())
+	_ = json.Unmarshal(encoded, &got)
+	if !reflect.DeepEqual(normalizeCommandPayload(got), normalizeCommandPayload(want)) {
+		t.Fatalf("got %s want %s", encoded, input)
 	}
 }
 

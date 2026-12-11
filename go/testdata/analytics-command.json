@@ -1,0 +1,22 @@
+{
+  "name": "analytics",
+  "description": "Shows aggregate command usage (Bot Owner Only).",
+  "type": 1,
+  "options": [
+    {
+      "type": 4,
+      "name": "days",
+      "description": "Number of UTC days to report, from 1 to 90.",
+      "required": false,
+      "min_value": 1,
+      "max_value": 90
+    }
+  ],
+  "nsfw": false,
+  "dm_permission": false,
+  "default_member_permissions": null,
+  "contexts": [
+    0
+  ],
+  "integration_types": null
+}

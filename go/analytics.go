@@ -203,21 +203,25 @@ func analyticsEmbed(rows []commandStats, days int, commands []discord.SlashComma
 			continue
 		}
 		if !used[entry.Name] {
-			unused = append(unused, "`/"+entry.Name+"`")
+			unused = append(unused, entry.Name)
 		}
 	}
 	sort.Strings(unused)
-	return discord.Embed{Title: fmt.Sprintf("Command Analytics — Last %d Days", days), Description: "Aggregate guild usage only. Daily data is permanently deleted after 90 days.", Color: 0xFF3351, Fields: []discord.EmbedField{
-		{Name: "Overview", Value: fmt.Sprintf("Attempts: **%d**\nSucceeded: **%d**\nFailed: **%d**\nFailure rate: **%.1f%%**", totals.Success+totals.Failure, totals.Success, totals.Failure, 100*failureRate(totals))},
-		{Name: "Most Used", Value: limitedStats(mostLines, "No command usage recorded.", 5)},
-		{Name: "Highest Failure Rates", Value: limitedStats(failureLines, "No command failures recorded.", 5)},
-		{Name: "Unused", Value: limitedStats(unused, "Every current command was used.", 10)},
+	for i, name := range unused {
+		unused[i] = "`/" + name + "`"
+	}
+	inline := false
+	return discord.Embed{Type: discord.EmbedTypeRich, Title: fmt.Sprintf("Command Analytics — Last %d Days", days), Description: "Aggregate guild usage only. Daily data is permanently deleted after 90 days.", Color: 0xFF3351, Fields: []discord.EmbedField{
+		{Name: "Overview", Value: fmt.Sprintf("Attempts: **%d**\nSucceeded: **%d**\nFailed: **%d**\nFailure rate: **%.1f%%**", totals.Success+totals.Failure, totals.Success, totals.Failure, 100*failureRate(totals)), Inline: &inline},
+		{Name: "Most Used", Value: limitedStats(mostLines, "No command usage recorded.", 5), Inline: &inline},
+		{Name: "Highest Failure Rates", Value: limitedStats(failureLines, "No command failures recorded.", 5), Inline: &inline},
+		{Name: "Unused", Value: limitedStats(unused, "Every current command was used.", 10), Inline: &inline},
 	}}
 }
 
 func analyticsCommand() discord.SlashCommandCreate {
 	minimum, maximum := 1, 90
-	return discord.SlashCommandCreate{Name: "analytics", Description: "Shows aggregate command usage (Bot Owner Only).", Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionInt{Name: "days", Description: "Number of UTC days to report, from 1 to 90.", MinValue: &minimum, MaxValue: &maximum}}}
+	return discord.SlashCommandCreate{Name: "analytics", Description: "Shows aggregate command usage (Bot Owner Only).", Contexts: []discord.InteractionContextType{discord.InteractionContextTypeGuild}, Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionInt{Name: "days", Description: "Number of UTC days to report, from 1 to 90.", MinValue: &minimum, MaxValue: &maximum}}}
 }
 func configureAnalytics(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners, store *analyticsStore) bot.ConfigOpt {
 	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
