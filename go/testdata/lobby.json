@@ -55,5 +55,31 @@
       "success": true,
       "generator": 11
     }
-  ]
+  ],
+  "createPayload": {
+    "type": 2,
+    "name": "⏲️ Lobby Owner's lobby",
+    "parent_id": 25,
+    "permission_overwrites": [
+      {
+        "id": "42",
+        "type": 0,
+        "allow": "2048",
+        "deny": "1048576"
+      },
+      {
+        "id": "7",
+        "type": 1,
+        "allow": "17826832",
+        "deny": "0"
+      }
+    ]
+  },
+  "controlEmbed": {
+    "flags": 0,
+    "color": 16724817,
+    "type": "rich",
+    "description": "Welcome to your temporary channel, <@7>.\nUse the buttons below to manage it.",
+    "title": ":control_knobs: Voice Control"
+  }
 }

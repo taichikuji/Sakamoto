@@ -20,6 +20,7 @@ type lobbyStore struct {
 	mu         sync.Mutex
 	db         *sql.DB
 	generators map[snowflake.ID]snowflake.ID
+	active     map[snowflake.ID]bool
 }
 
 func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
@@ -29,7 +30,10 @@ func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS lobby_generator (guild_id INTEGER PRIMARY KEY,channel_id INTEGER NOT NULL)`); err != nil {
 		return nil, err
 	}
-	s := &lobbyStore{db: db, generators: make(map[snowflake.ID]snowflake.ID)}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS lobby_active (channel_id INTEGER PRIMARY KEY)`); err != nil {
+		return nil, err
+	}
+	s := &lobbyStore{db: db, generators: make(map[snowflake.ID]snowflake.ID), active: make(map[snowflake.ID]bool)}
 	rows, err := db.QueryContext(ctx, "SELECT guild_id,channel_id FROM lobby_generator")
 	if err != nil {
 		return nil, err
@@ -42,7 +46,23 @@ func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
 		}
 		s.generators[guild] = channel
 	}
-	return s, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	active, err := db.QueryContext(ctx, "SELECT channel_id FROM lobby_active")
+	if err != nil {
+		return nil, err
+	}
+	defer active.Close()
+	for active.Next() {
+		var channel snowflake.ID
+		if err = active.Scan(&channel); err != nil {
+			return nil, err
+		}
+		s.active[channel] = true
+	}
+	return s, active.Err()
 }
 func (s *lobbyStore) generator(guild snowflake.ID) snowflake.ID {
 	s.mu.Lock()
