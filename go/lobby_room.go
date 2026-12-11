@@ -25,10 +25,25 @@ func (s *lobbyStore) track(ctx context.Context, id snowflake.ID) error {
 func (s *lobbyStore) untrack(ctx context.Context, id snowflake.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM lobby_active WHERE channel_id=?", id.String()); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM lobby_active WHERE channel_id=?", id.String()); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM lobby_control_state WHERE channel_id=?", id.String()); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
 		return err
 	}
 	delete(s.active, id)
+	if control := s.controls[id]; control != nil {
+		control.closed.Store(true)
+		delete(s.controls, id)
+	}
 	return nil
 }
 func (s *lobbyStore) tracked(id snowflake.ID) bool {
@@ -100,7 +115,7 @@ func createTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbySto
 		}
 		return 0, cause
 	}
-	if err = store.track(ctx, id); err != nil {
+	if err = store.trackOwned(ctx, id, generator.GuildID(), member.User.ID); err != nil {
 		return compensate(err)
 	}
 	if !stillInGenerator() {

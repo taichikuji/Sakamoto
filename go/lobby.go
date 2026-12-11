@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -21,6 +22,7 @@ type lobbyStore struct {
 	db         *sql.DB
 	generators map[snowflake.ID]snowflake.ID
 	active     map[snowflake.ID]bool
+	controls   map[snowflake.ID]*lobbyControls
 }
 
 func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
@@ -33,7 +35,10 @@ func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS lobby_active (channel_id INTEGER PRIMARY KEY)`); err != nil {
 		return nil, err
 	}
-	s := &lobbyStore{db: db, generators: make(map[snowflake.ID]snowflake.ID), active: make(map[snowflake.ID]bool)}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS lobby_control_state (channel_id INTEGER PRIMARY KEY,guild_id INTEGER NOT NULL,owner_id INTEGER NOT NULL,locked INTEGER NOT NULL,snapshot TEXT NOT NULL)`); err != nil {
+		return nil, err
+	}
+	s := &lobbyStore{db: db, generators: make(map[snowflake.ID]snowflake.ID), active: make(map[snowflake.ID]bool), controls: make(map[snowflake.ID]*lobbyControls)}
 	rows, err := db.QueryContext(ctx, "SELECT guild_id,channel_id FROM lobby_generator")
 	if err != nil {
 		return nil, err
@@ -62,7 +67,29 @@ func newLobbyStore(ctx context.Context, db *sql.DB) (*lobbyStore, error) {
 		}
 		s.active[channel] = true
 	}
-	return s, active.Err()
+	if err = active.Err(); err != nil {
+		return nil, err
+	}
+	active.Close()
+	controls, err := db.QueryContext(ctx, "SELECT channel_id,guild_id,owner_id,locked,snapshot FROM lobby_control_state")
+	if err != nil {
+		return nil, err
+	}
+	defer controls.Close()
+	for controls.Next() {
+		v := &lobbyControls{db: db}
+		var snapshot string
+		if err = controls.Scan(&v.channel, &v.guild, &v.owner, &v.locked, &snapshot); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal([]byte(snapshot), &v.saved); err != nil {
+			return nil, err
+		}
+		if s.active[v.channel] {
+			s.controls[v.channel] = v
+		}
+	}
+	return s, controls.Err()
 }
 func (s *lobbyStore) generator(guild snowflake.ID) snowflake.ID {
 	s.mu.Lock()

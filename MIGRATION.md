@@ -32,6 +32,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/honeypot set`, `/honeypot log set`, message listener | source registration, 9 config replies/13 action outcomes, overwrite/role checks, restart, duplicate/race and compensating-unban tests pass | no real UI invocation yet; destructive actions always simulated | configuration/UI/log validation pending; simulation is not accepted moderation parity |
 | `/lobby set` configuration | pinned registration and three replies/default states; permission/private entry points, SQLite restart/cancellation/race pass | not invoked | room lifecycle/buttons are a separate pending slice; not equivalent as a complete feature |
 | Temporary Lobby creation/compensation helpers | source creation payload; failed move vs failed controls, stale join, cancellation, delete failure/404 and tracking restart pass | helpers not wired to real events yet | owned controls and safe event/startup reconciliation next; no room lifecycle equivalence claim |
+| Temporary Lobby control/state helpers | pinned embed/buttons/modal fields and Lock/Unlock overwrite states; concurrent stale locks, unknown update/cancellation, owner snapshot restart and stale deletion pass | helpers not yet wired to components/voice events | component/modal handlers, lifecycle reconciliation and real Discord UI still pending |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -44,7 +45,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Core detail: `/shutdown` cancels the shared lifecycle only after its private acknowledgement; `/sync` replaces commands in the selected test guild only. Load/unload/reload lifecycle remains a separate slice.
 - [ ] `/analytics`: owner-only private report, actual aggregate outcomes, UTC retention (90 days), default 30/range 1–90, no user/guild IDs. T pass including restart/race; D/U pending.
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
-- [ ] `/lobby set`: generator configuration implemented and T pass against pinned outputs; D/U pending. Room creation/compensation helpers also pass T but remain unwired until owned controls and empty/ghost-room event cleanup are ready. Configuration alone does not accept this feature.
+- [ ] `/lobby set`: generator configuration implemented and T pass against pinned outputs; D/U pending. Room creation/compensation and persistent control helpers pass T; component/modal/voice handlers and empty/ghost-room reconciliation remain pending. Configuration alone does not accept this feature.
 - [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.
 - [ ] Honeypot: configuration, permissions, cached SQLite settings, softban/cleanup outcomes and optional log implemented. T pass against pinned outputs; development bans/unbans/deletes remain simulated and logs say SIMULATION. Real configuration UI pending; no user was banned or message deleted.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.

@@ -126,6 +126,9 @@ func TestLobbyCreationCompensationAndOccupiedRoom(t *testing.T) {
 			if tt.wantMove == 0 && controls != 0 || tt.moveFailure && controls != 0 {
 				t.Fatal("controls sent before a successful move")
 			}
+			if owner := store.control(20); (owner != nil) != (tt.wantID != 0) || owner != nil && owner.owner != 7 {
+				t.Fatal("ownership did not follow creation/cleanup")
+			}
 			if tt.name == "success" && err != nil {
 				t.Fatal(err)
 			}
