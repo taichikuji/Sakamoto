@@ -1,0 +1,313 @@
+{
+  "command": {
+    "name": "votekick",
+    "description": "Start a vote to kick a user from the current voice channel.",
+    "type": 1,
+    "options": [
+      {
+        "type": 6,
+        "name": "member",
+        "description": "Member to vote to remove from the current voice channel.",
+        "required": true
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": null,
+    "contexts": null,
+    "integration_types": null
+  },
+  "cards": [
+    {
+      "outcome": "expired",
+      "initial": {
+        "footer": {
+          "text": "Closes after 60 seconds of inactivity."
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 0 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Started by <@1>.",
+        "title": "Votekick for Test member"
+      },
+      "final": {
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 0 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 9936031,
+        "type": "rich",
+        "description": "The vote to remove <@2> closed without enough votes.",
+        "title": "Votekick expired"
+      },
+      "initialButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": false
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": false
+        }
+      ],
+      "finalButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": true
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": true
+        }
+      ]
+    },
+    {
+      "outcome": "passed",
+      "initial": {
+        "footer": {
+          "text": "Closes after 60 seconds of inactivity."
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 0 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Started by <@1>.",
+        "title": "Votekick for Test member"
+      },
+      "final": {
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 1 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 3066993,
+        "type": "rich",
+        "description": "<@2> was removed from the voice channel.",
+        "title": "Votekick passed"
+      },
+      "initialButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": false
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": false
+        }
+      ],
+      "finalButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": true
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": true
+        }
+      ]
+    },
+    {
+      "outcome": "ended",
+      "initial": {
+        "footer": {
+          "text": "Closes after 60 seconds of inactivity."
+        },
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 0 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Started by <@1>.",
+        "title": "Votekick for Test member"
+      },
+      "final": {
+        "fields": [
+          {
+            "inline": true,
+            "name": "Yes votes required",
+            "value": "1"
+          },
+          {
+            "inline": true,
+            "name": "Votes",
+            "value": "Yes: 1 · No: 0"
+          }
+        ],
+        "flags": 0,
+        "color": 15158332,
+        "type": "rich",
+        "description": "<@2> was not removed from the voice channel.",
+        "title": "Votekick ended"
+      },
+      "initialButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": false
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": false
+        }
+      ],
+      "finalButtons": [
+        {
+          "label": "Yes",
+          "style": 3,
+          "disabled": true
+        },
+        {
+          "label": "No",
+          "style": 4,
+          "disabled": true
+        }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "name": "no guild",
+      "text": ":x: This command can only be used in a server.",
+      "private": true
+    },
+    {
+      "name": "not member",
+      "text": ":x: You must be a member of this server to use this command.",
+      "private": true
+    },
+    {
+      "name": "no voice",
+      "text": ":x: You must be in a voice channel to start a votekick.",
+      "private": true
+    },
+    {
+      "name": "target elsewhere",
+      "text": ":x: <@2> is not in your voice channel.",
+      "private": true
+    },
+    {
+      "name": "self",
+      "text": ":x: You cannot votekick yourself.",
+      "private": true
+    },
+    {
+      "name": "bot",
+      "text": ":x: You cannot votekick a bot.",
+      "private": true
+    },
+    {
+      "name": "duplicate",
+      "text": ":x: A votekick for <@2> is already in progress.",
+      "private": true
+    }
+  ],
+  "quorums": [
+    {
+      "eligible": 1,
+      "required": 1
+    },
+    {
+      "eligible": 2,
+      "required": 2
+    },
+    {
+      "eligible": 3,
+      "required": 2
+    },
+    {
+      "eligible": 4,
+      "required": 3
+    },
+    {
+      "eligible": 5,
+      "required": 4
+    },
+    {
+      "eligible": 6,
+      "required": 4
+    },
+    {
+      "eligible": 7,
+      "required": 5
+    },
+    {
+      "eligible": 8,
+      "required": 6
+    },
+    {
+      "eligible": 9,
+      "required": 6
+    },
+    {
+      "eligible": 10,
+      "required": 7
+    },
+    {
+      "eligible": 11,
+      "required": 8
+    },
+    {
+      "eligible": 12,
+      "required": 8
+    }
+  ]
+}
