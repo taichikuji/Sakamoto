@@ -18,7 +18,6 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
-	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -186,10 +185,14 @@ func run(ctx context.Context, token, guild string) error {
 	if lobbyService != nil {
 		lobbyService.reconcile(client)
 	}
+	synced, err := replaceTestGuildCommands(startup, client.Rest, client.ApplicationID, guildID, commands)
+	if err != nil {
+		return fmt.Errorf("register test server commands: %w", err)
+	}
+	if len(synced) != len(commands) {
+		return errors.New("Discord did not return the full test guild command catalogue")
+	}
 	for _, command := range commands {
-		if _, err := client.Rest.CreateGuildCommand(client.ApplicationID, guildID, command, rest.WithCtx(startup)); err != nil {
-			return fmt.Errorf("register test server command %s: %w", command.Name, err)
-		}
 		slog.Info("Registered Sakamoto-Go command", "guild_id", guildID, "command", "/"+command.Name)
 	}
 	slog.Info("Sakamoto-Go is ready")

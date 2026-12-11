@@ -50,8 +50,9 @@ for acceptance; compilation and stand-in tests do not complete the milestone.
 `/info` reports uptime, server count, runtime, platform and project link in a
 public embed. Its inherited implementation passed parity checks and a real
 development-guild test on Linux ARM64; see [migration notes](../MIGRATION-NOTES.md).
-Never run two instances with the same development token. The base upserts its
-guild commands without deleting unrelated registrations from previous experiments.
+Never run two instances with the same development token. Startup replaces this
+development app's selected-guild catalogue in one request, removing stale
+registrations from previous experiments. Other apps and global commands are untouched.
 
 ## Local voice gate (unaccepted until live checks pass)
 
@@ -90,8 +91,8 @@ stop cleanup passed; network interruption ended playback instead of recovering.
 An earlier key-ratchet failure is also unresolved. The voice gate stays open.
 
 Inherited radio code remains behind the build tag for later review; this
-launcher no longer registers or handles it. Existing Discord registrations from
-older experiments are not deleted automatically.
+launcher does not register or handle it. Startup removes stale experiment commands
+from this development app in the selected guild.
 
 ## Native builds and offline checks
 

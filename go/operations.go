@@ -62,15 +62,18 @@ type guildCommandAPI interface {
 	SetGuildCommands(snowflake.ID, snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 }
 
-func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) (string, error) {
+func replaceTestGuildCommands(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) ([]discord.ApplicationCommand, error) {
 	if application == 0 || guild == 0 {
-		return "", fmt.Errorf("test application and guild are required")
+		return nil, fmt.Errorf("test application and guild are required")
 	}
 	creates := make([]discord.ApplicationCommandCreate, len(commands))
 	for i, command := range commands {
 		creates[i] = command
 	}
-	synced, err := api.SetGuildCommands(application, guild, creates, rest.WithCtx(ctx))
+	return api.SetGuildCommands(application, guild, creates, rest.WithCtx(ctx))
+}
+func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) (string, error) {
+	synced, err := replaceTestGuildCommands(ctx, api, application, guild, commands)
 	if err != nil {
 		return "", err
 	}
