@@ -173,5 +173,215 @@
     "input": "hola 漢字 _x_ https://instagram.com/a_b",
     "rewritten": "hola 漢字 _x_ https://oginstagram.com/a_b",
     "escaped": "hola 漢字 \\_x\\_ https://oginstagram.com/a_b"
+  },
+  {
+    "input": "https://x.com/a\u000b_text_",
+    "rewritten": "https://fixupx.com/a\u000b_text_",
+    "escaped": "https://fixupx.com/a\u000b\\_text\\_"
+  },
+  {
+    "input": ">\u000bquote https://x.com/a",
+    "rewritten": ">\u000bquote https://fixupx.com/a",
+    "escaped": "\\>\u000bquote https://fixupx.com/a"
+  },
+  {
+    "input": "\u000b- list https://x.com/a",
+    "rewritten": "\u000b- list https://fixupx.com/a",
+    "escaped": "\\\u000b- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a\u001c_text_",
+    "rewritten": "https://fixupx.com/a\u001c_text_",
+    "escaped": "https://fixupx.com/a\u001c\\_text\\_"
+  },
+  {
+    "input": ">\u001cquote https://x.com/a",
+    "rewritten": ">\u001cquote https://fixupx.com/a",
+    "escaped": "\\>\u001cquote https://fixupx.com/a"
+  },
+  {
+    "input": "\u001c- list https://x.com/a",
+    "rewritten": "\u001c- list https://fixupx.com/a",
+    "escaped": "\\\u001c- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a\u001d_text_",
+    "rewritten": "https://fixupx.com/a\u001d_text_",
+    "escaped": "https://fixupx.com/a\u001d\\_text\\_"
+  },
+  {
+    "input": ">\u001dquote https://x.com/a",
+    "rewritten": ">\u001dquote https://fixupx.com/a",
+    "escaped": "\\>\u001dquote https://fixupx.com/a"
+  },
+  {
+    "input": "\u001d- list https://x.com/a",
+    "rewritten": "\u001d- list https://fixupx.com/a",
+    "escaped": "\\\u001d- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a\u001e_text_",
+    "rewritten": "https://fixupx.com/a\u001e_text_",
+    "escaped": "https://fixupx.com/a\u001e\\_text\\_"
+  },
+  {
+    "input": ">\u001equote https://x.com/a",
+    "rewritten": ">\u001equote https://fixupx.com/a",
+    "escaped": "\\>\u001equote https://fixupx.com/a"
+  },
+  {
+    "input": "\u001e- list https://x.com/a",
+    "rewritten": "\u001e- list https://fixupx.com/a",
+    "escaped": "\\\u001e- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a\u001f_text_",
+    "rewritten": "https://fixupx.com/a\u001f_text_",
+    "escaped": "https://fixupx.com/a\u001f\\_text\\_"
+  },
+  {
+    "input": ">\u001fquote https://x.com/a",
+    "rewritten": ">\u001fquote https://fixupx.com/a",
+    "escaped": "\\>\u001fquote https://fixupx.com/a"
+  },
+  {
+    "input": "\u001f- list https://x.com/a",
+    "rewritten": "\u001f- list https://fixupx.com/a",
+    "escaped": "\\\u001f- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a_text_",
+    "rewritten": "https://fixupx.com/a_text_",
+    "escaped": "https://fixupx.com/a\\_text\\_"
+  },
+  {
+    "input": ">quote https://x.com/a",
+    "rewritten": ">quote https://fixupx.com/a",
+    "escaped": "\\>quote https://fixupx.com/a"
+  },
+  {
+    "input": "- list https://x.com/a",
+    "rewritten": "- list https://fixupx.com/a",
+    "escaped": "\\- list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a _text_",
+    "rewritten": "https://fixupx.com/a _text_",
+    "escaped": "https://fixupx.com/a \\_text\\_"
+  },
+  {
+    "input": "> quote https://x.com/a",
+    "rewritten": "> quote https://fixupx.com/a",
+    "escaped": "\\> quote https://fixupx.com/a"
+  },
+  {
+    "input": " - list https://x.com/a",
+    "rewritten": " - list https://fixupx.com/a",
+    "escaped": "\\ - list https://fixupx.com/a"
+  },
+  {
+    "input": "https://x.com/a　_text_",
+    "rewritten": "https://fixupx.com/a　_text_",
+    "escaped": "https://fixupx.com/a　\\_text\\_"
+  },
+  {
+    "input": ">　quote https://x.com/a",
+    "rewritten": ">　quote https://fixupx.com/a",
+    "escaped": "\\>　quote https://fixupx.com/a"
+  },
+  {
+    "input": "　- list https://x.com/a",
+    "rewritten": "　- list https://fixupx.com/a",
+    "escaped": "\\　- list https://fixupx.com/a"
   }
 ]

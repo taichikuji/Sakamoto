@@ -27,7 +27,11 @@ var socialReplacer = func() *strings.Replacer {
 }()
 
 // Match discord.py escape_markdown(ignore_links=True), keeping URL punctuation intact.
-var redirectMarkdown = regexp.MustCompile("(?m)(?P<url><[^: >]+:/[^ >]+>|(?:https?|steam)://[^\\s<]+[^<.,:;\"'\\]\\s])|(?P<markdown>[_\\\\~|*`]|^>(?:>>)?\\s|\\[.+\\]\\(.+\\)|^#{1,3}|^\\s*-)")
+// Go's RE2 \s is ASCII-only; Python also includes Unicode separators and C0
+// information separators. Keep the same set both inside and outside classes.
+const redirectWhitespace = `\t-\r\x1c-\x1f\x85\p{Z}`
+
+var redirectMarkdown = regexp.MustCompile("(?m)(?P<url><[^: >]+:/[^ >]+>|(?:https?|steam)://[^" + redirectWhitespace + "<]+[^<.,:;\"'\\]" + redirectWhitespace + "])|(?P<markdown>[_\\\\~|*`]|^>(?:>>)?[" + redirectWhitespace + "]|\\[.+\\]\\(.+\\)|^#{1,3}|^[" + redirectWhitespace + "]*-)")
 
 func escapeRedirect(text string) string {
 	return redirectMarkdown.ReplaceAllStringFunc(text, func(match string) string {
