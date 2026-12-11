@@ -1,0 +1,169 @@
+[
+  {
+    "name": null,
+    "private": false,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "/help",
+          "value": "Shows a list of available commands or details about a specific command.\nUsage: `/help [command_name]`"
+        },
+        {
+          "inline": false,
+          "name": "/clear",
+          "value": "Remove messages in bulk. Defaults to 1 message.\nUsage: `/clear [amount] [user]`"
+        },
+        {
+          "inline": false,
+          "name": "/analytics",
+          "value": "Shows aggregate command usage (Bot Owner Only).\nUsage: `/analytics [days]`"
+        },
+        {
+          "inline": false,
+          "name": "/anilist",
+          "value": "Search AniList's public catalogue.\n`/anilist anime <query>` — Search AniList for an anime.\n`/anilist manga <query>` — Search AniList for a manga.\n`/anilist character <query>` — Search AniList for a character.\n`/anilist user <query>` — Search for an AniList user.\n`/anilist top [media_type] [year] [genre] [season] [format]` — Browse top-ranked anime or manga on AniList.\n`/anilist weekly` — Open this week's anime airing schedules."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Use `/help <command>` for usage and parameter details.",
+      "title": "Help"
+    }
+  },
+  {
+    "name": "clear",
+    "private": true,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "Usage",
+          "value": "`/clear [amount] [user]`"
+        },
+        {
+          "inline": false,
+          "name": "Parameters",
+          "value": "`amount` (optional) — Number of messages to remove (1–100). Defaults to 1. Default: `1`.\n`user` (optional) — Only remove messages authored by this member."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Remove messages in bulk. Defaults to 1 message.",
+      "title": "Help: /clear"
+    }
+  },
+  {
+    "name": "analytics",
+    "private": true,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "Usage",
+          "value": "`/analytics [days]`"
+        },
+        {
+          "inline": false,
+          "name": "Parameters",
+          "value": "`days` (optional) — Number of UTC days to report, from 1 to 90. Default: `30`."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Shows aggregate command usage (Bot Owner Only).",
+      "title": "Help: /analytics"
+    }
+  },
+  {
+    "name": "anilist top",
+    "private": true,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "Usage",
+          "value": "`/anilist top [media_type] [year] [genre] [season] [format]`"
+        },
+        {
+          "inline": false,
+          "name": "Parameters",
+          "value": "`media_type` (optional) — The kind of media to rank (defaults to Anime). Default: `ANIME`.\n`year` (optional) — Only include titles from this year.\n`genre` (optional) — Only include titles in this genre.\n`season` (optional) — Only include titles from this anime season.\n`format` (optional) — Only include titles in this release format."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Browse top-ranked anime or manga on AniList.",
+      "title": "Help: /anilist top"
+    }
+  },
+  {
+    "name": "anilist",
+    "private": true,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "Subcommands",
+          "value": "`/anilist anime <query>` — Search AniList for an anime.\n`/anilist manga <query>` — Search AniList for a manga.\n`/anilist character <query>` — Search AniList for a character.\n`/anilist user <query>` — Search for an AniList user.\n`/anilist top [media_type] [year] [genre] [season] [format]` — Browse top-ranked anime or manga on AniList.\n`/anilist weekly` — Open this week's anime airing schedules."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Search AniList's public catalogue.",
+      "title": "Help: /anilist"
+    }
+  },
+  {
+    "name": "/AniList   MANGA",
+    "private": true,
+    "text": "",
+    "embed": {
+      "fields": [
+        {
+          "inline": false,
+          "name": "Usage",
+          "value": "`/anilist manga <query>`"
+        },
+        {
+          "inline": false,
+          "name": "Parameters",
+          "value": "`query` (required) — Manga title to search for."
+        }
+      ],
+      "flags": 0,
+      "color": 16724817,
+      "type": "rich",
+      "description": "Search AniList for a manga.",
+      "title": "Help: /anilist manga"
+    }
+  },
+  {
+    "name": "unknown",
+    "private": true,
+    "text": "Command `unknown` not found.",
+    "embed": null
+  },
+  {
+    "name": "missing`code",
+    "private": true,
+    "text": "Command `missing`code` not found.",
+    "embed": null
+  },
+  {
+    "name": "",
+    "private": true,
+    "text": "Command `` not found.",
+    "embed": null
+  }
+]

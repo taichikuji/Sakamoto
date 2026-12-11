@@ -217,7 +217,7 @@ func analyticsEmbed(rows []commandStats, days int, commands []discord.SlashComma
 
 func analyticsCommand() discord.SlashCommandCreate {
 	minimum, maximum := 1, 90
-	return discord.SlashCommandCreate{Name: "analytics", Description: "Shows aggregate command usage (Bot Owner Only).", Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionInt{Name: "days", Description: "Number of UTC days to report (1–90). Default: 30.", MinValue: &minimum, MaxValue: &maximum}}}
+	return discord.SlashCommandCreate{Name: "analytics", Description: "Shows aggregate command usage (Bot Owner Only).", Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionInt{Name: "days", Description: "Number of UTC days to report, from 1 to 90.", MinValue: &minimum, MaxValue: &maximum}}}
 }
 func configureAnalytics(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners, store *analyticsStore) bot.ConfigOpt {
 	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {

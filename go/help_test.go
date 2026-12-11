@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +13,51 @@ import (
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
 )
+
+func TestHelpOutputsMatchPinnedPython(t *testing.T) {
+	input, err := os.ReadFile("testdata/help.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name    *string
+		Private bool
+		Text    string
+		Embed   *discord.Embed
+	}
+	if err = json.Unmarshal(input, &cases); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := helpCatalog([]discord.SlashCommandCreate{helpCommand(), clearCommand(), analyticsCommand(), anilistCommand()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range cases {
+		var got *discord.Embed
+		private := tt.Name != nil
+		text := ""
+		if tt.Name == nil {
+			page := helpOverview(catalog)[0]
+			got = &page
+		} else {
+			for _, entry := range walkHelp(catalog, "") {
+				if entry.Name == normalizeCommand(*tt.Name) {
+					embed := helpDetail(entry)
+					got = &embed
+					break
+				}
+			}
+			if got == nil {
+				text = fmt.Sprintf("Command `%s` not found.", *tt.Name)
+			}
+		}
+		if !reflect.DeepEqual(got, tt.Embed) || private != tt.Private || text != tt.Text {
+			gotJSON, _ := json.Marshal(got)
+			wantJSON, _ := json.Marshal(tt.Embed)
+			t.Errorf("name=%v got %s %q private=%t; want %s %q private=%t", tt.Name, gotJSON, text, private, wantJSON, tt.Text, tt.Private)
+		}
+	}
+}
 
 func TestHelpPreservesUsageAndSubcommands(t *testing.T) {
 	commands := []discord.SlashCommandCreate{

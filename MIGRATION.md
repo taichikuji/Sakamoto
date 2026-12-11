@@ -22,7 +22,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | Base, `/info` development scope | pass | pass | final original presentation review still required; test branding is not production parity |
 | Local DAVE harness | pass incl. race/native | sustained/stop/overlap pass; network recovery FAIL | key ratchet and recovery still open |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
-| `/help` | metadata, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
+| `/help` | 9 pinned-Python callback outputs (complete embeds/text/visibility), defaults, nested usage, owner checks, pagination/concurrency/expiry pass | pending real slash/buttons | public overview, private details, other-user button refusal and 180s expiry |
 | Social redirects | 35 Python-generated rewrite/Markdown cases, Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
 | `/clear` | permissions, age split, filter pagination, range/cancellation and partial failure simulations pass | destructive actions intentionally not run | no approval needed to continue; moderator UI/role checks remain U |
 | `/shutdown`, `/sync` | owner/team checks, coalescing and test-only sync simulations pass | pending command invocation | owner-only private replies; global sync intentionally disabled during migration |
@@ -73,7 +73,7 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `core.loader` | `/reload` | `extension: str` | Pending implementation and source-contract comparison. |
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
 | `core.sync` | `/sync` | `—` | Test-guild API simulation; mention-prefix form and production global behavior pending. |
-| `general.help` | `/help` | `command_name: str \| None` | Usage/ownership/race tests; complete Python output/default descriptions and real buttons still pending. |
+| `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
 | `general.info` | `/info` | `—` | Real public dev embed confirmed; production title/platform review open, truthful Go runtime required. |
 | `integrations.anilist` | `/anilist anime` | `query: str` | Python registration + anime embeds/descriptions/cache tests; real autocomplete/pages and defer decision pending. |
 | `integrations.anilist` | `/anilist manga` | `query: str` | Python registration + manga embeds/cache tests; real reply/visibility and defer decision pending. |

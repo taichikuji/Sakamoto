@@ -23,7 +23,7 @@ type helpEntry struct {
 
 func helpCommand() discord.SlashCommandCreate {
 	return discord.SlashCommandCreate{Name: "help", Description: "Shows a list of available commands or details about a specific command.", Options: []discord.ApplicationCommandOption{
-		discord.ApplicationCommandOptionString{Name: "command_name", Description: "Command or subcommand to describe, such as play.", Autocomplete: true},
+		discord.ApplicationCommandOptionString{Name: "command_name", Description: "Command or subcommand to describe, such as `play`.", Autocomplete: true},
 	}}
 }
 
@@ -82,22 +82,30 @@ func helpSubcommands(entry helpEntry) string {
 }
 
 func helpDetail(entry helpEntry) discord.Embed {
-	embed := discord.Embed{Title: "Help: /" + entry.Name, Description: entry.Description, Color: 0xFF3351}
+	inline := false
+	embed := discord.Embed{Type: discord.EmbedTypeRich, Title: "Help: /" + entry.Name, Description: entry.Description, Color: 0xFF3351}
 	if len(entry.Options) > 0 && entry.Options[0].Type <= 2 {
-		embed.Fields = []discord.EmbedField{{Name: "Subcommands", Value: helpSubcommands(entry)}}
+		embed.Fields = []discord.EmbedField{{Name: "Subcommands", Value: helpSubcommands(entry), Inline: &inline}}
 		return embed
 	}
-	embed.Fields = []discord.EmbedField{{Name: "Usage", Value: "`" + helpUsage(entry) + "`"}}
+	embed.Fields = []discord.EmbedField{{Name: "Usage", Value: "`" + helpUsage(entry) + "`", Inline: &inline}}
 	var details []string
+	// Slash registration has no default-value field. These handler defaults
+	// are still part of Python's help output and must remain visible.
+	defaults := map[string]map[string]string{"clear": {"amount": "1"}, "analytics": {"days": "30"}, "anilist top": {"media_type": "ANIME"}}
 	for _, option := range entry.Options {
 		required := "optional"
 		if option.Required {
 			required = "required"
 		}
-		details = append(details, "`"+option.Name+"` ("+required+") — "+option.Description)
+		description := option.Description
+		if value, ok := defaults[entry.Name][option.Name]; ok && !option.Required {
+			description += " Default: `" + value + "`."
+		}
+		details = append(details, "`"+option.Name+"` ("+required+") — "+description)
 	}
 	if len(details) > 0 {
-		embed.Fields = append(embed.Fields, discord.EmbedField{Name: "Parameters", Value: strings.Join(details, "\n")})
+		embed.Fields = append(embed.Fields, discord.EmbedField{Name: "Parameters", Value: strings.Join(details, "\n"), Inline: &inline})
 	}
 	return embed
 }
@@ -105,7 +113,8 @@ func helpDetail(entry helpEntry) discord.Embed {
 func helpOverview(entries []helpEntry) []discord.Embed {
 	pages := []discord.Embed{}
 	for start := 0; start < len(entries) || start == 0; start += 5 {
-		embed := discord.Embed{Title: "Help", Description: "Use `/help <command>` for usage and parameter details.", Color: 0xFF3351}
+		inline := false
+		embed := discord.Embed{Type: discord.EmbedTypeRich, Title: "Help", Description: "Use `/help <command>` for usage and parameter details.", Color: 0xFF3351}
 		for i := start; i < len(entries) && i < start+5; i++ {
 			entry := entries[i]
 			value := entry.Description
@@ -114,7 +123,7 @@ func helpOverview(entries []helpEntry) []discord.Embed {
 			} else if usage := helpUsage(entry); usage != "/"+entry.Name {
 				value += "\nUsage: `" + usage + "`"
 			}
-			embed.Fields = append(embed.Fields, discord.EmbedField{Name: "/" + entry.Name, Value: value})
+			embed.Fields = append(embed.Fields, discord.EmbedField{Name: "/" + entry.Name, Value: value, Inline: &inline})
 		}
 		if len(entries) > 5 {
 			embed.Footer = &discord.EmbedFooter{Text: fmt.Sprintf("Page %d of %d", start/5+1, (len(entries)+4)/5)}
@@ -147,7 +156,7 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 						return
 					}
 				}
-				outcome.finish(e.CreateMessage(discord.MessageCreate{Content: fmt.Sprintf("Command `%s` not found.", strings.ReplaceAll(name, "`", "\\`")), Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}) == nil)
+				outcome.finish(e.CreateMessage(discord.MessageCreate{Content: fmt.Sprintf("Command `%s` not found.", name), Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}) == nil)
 				return
 			}
 			pages := helpOverview(catalog)
