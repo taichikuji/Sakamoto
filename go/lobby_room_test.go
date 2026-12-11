@@ -82,11 +82,11 @@ func TestLobbyCreatePayloadMatchesPinnedPython(t *testing.T) {
 }
 func TestLobbyCreationCompensationAndOccupiedRoom(t *testing.T) {
 	for _, tt := range []struct {
-		name                                        string
-		moveFailure, controlsFailure, leave, cancel bool
-		wantID                                      snowflake.ID
-		wantMove, wantDelete                        int
-	}{{name: "success", wantID: 20, wantMove: 1}, {name: "move failure", moveFailure: true, wantMove: 1, wantDelete: 1}, {name: "control send failure", controlsFailure: true, wantID: 20, wantMove: 1}, {name: "left while creating", leave: true, wantDelete: 1}, {name: "cancel after creation", cancel: true, wantDelete: 1}} {
+		name                                                           string
+		moveFailure, controlsFailure, leave, cancel, unknown, occupied bool
+		wantID                                                         snowflake.ID
+		wantMove, wantDelete                                           int
+	}{{name: "success", wantID: 20, wantMove: 1}, {name: "move denied", moveFailure: true, wantMove: 1, wantDelete: 1}, {name: "move unknown", moveFailure: true, unknown: true, wantID: 20, wantMove: 1}, {name: "room occupied during creation", leave: true, occupied: true, wantID: 20}, {name: "control send failure", controlsFailure: true, wantID: 20, wantMove: 1}, {name: "left while creating", leave: true, wantDelete: 1}, {name: "cancel after creation", cancel: true, wantDelete: 1}} {
 		t.Run(tt.name, func(t *testing.T) {
 			db, err := openMigrationDatabase(filepath.Join(t.TempDir(), "dev.sqlite"))
 			if err != nil {
@@ -109,7 +109,10 @@ func TestLobbyCreationCompensationAndOccupiedRoom(t *testing.T) {
 				}
 			}}
 			if tt.moveFailure {
-				api.moveErr = errors.New("move failed")
+				api.moveErr = fixtureDiscordError(403)
+				if tt.unknown {
+					api.moveErr = errors.New("move status unknown")
+				}
 			}
 			controls := 0
 			post := func(snowflake.ID) error {
@@ -119,7 +122,7 @@ func TestLobbyCreationCompensationAndOccupiedRoom(t *testing.T) {
 				}
 				return nil
 			}
-			id, err := createTemporaryLobby(ctx, api, store, discord.Member{User: discord.User{ID: 7}}, lobbyGeneratorFixture(t), func() bool { return inGenerator }, post)
+			id, err := createTemporaryLobby(ctx, api, store, discord.Member{User: discord.User{ID: 7}}, lobbyGeneratorFixture(t), func() bool { return inGenerator }, func(snowflake.ID) bool { return !tt.occupied }, post)
 			if id != tt.wantID || api.moved != tt.wantMove || api.deleted != tt.wantDelete || store.tracked(20) != (tt.wantID != 0) {
 				t.Fatalf("id=%s move=%d delete=%d tracked=%t err=%v", id, api.moved, api.deleted, store.tracked(20), err)
 			}

@@ -138,11 +138,14 @@ func run(ctx context.Context, token, guild string) error {
 		opts = append(opts, configureHoneypot(ctx, testGuild, honey)...)
 	}
 	lobbies, lobbyErr := newLobbyStore(ctx, db)
+	var lobbyService *lobbyRuntime
 	if lobbyErr != nil {
 		slog.Warn("Lobby configuration unavailable; core commands remain enabled")
 	} else {
 		commands = append(commands, lobbyCommand())
 		opts = append(opts, configureLobbySettings(ctx, testGuild, lobbies))
+		lobbyService = newLobbyRuntime(ctx, testGuild, lobbies)
+		opts = append(opts, lobbyService.options()...)
 	}
 	client, err := disgo.New(token, opts...)
 	if err != nil {
@@ -158,6 +161,9 @@ func run(ctx context.Context, token, guild string) error {
 		waitForVoice()
 		if honey != nil {
 			honey.close()
+		}
+		if lobbyService != nil {
+			lobbyService.close()
 		}
 	}()
 
@@ -177,6 +183,9 @@ func run(ctx context.Context, token, guild string) error {
 		return fmt.Errorf("wait for Discord's server list: %w", startup.Err())
 	}
 	selected.Store(uint64(guildID))
+	if lobbyService != nil {
+		lobbyService.reconcile(client)
+	}
 	for _, command := range commands {
 		if _, err := client.Rest.CreateGuildCommand(client.ApplicationID, guildID, command, rest.WithCtx(startup)); err != nil {
 			return fmt.Errorf("register test server command %s: %w", command.Name, err)

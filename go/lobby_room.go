@@ -95,7 +95,7 @@ func deleteTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbySto
 	}
 	return store.untrack(ctx, id)
 }
-func createTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbyStore, member discord.Member, generator discord.GuildAudioChannel, stillInGenerator func() bool, postControls func(snowflake.ID) error) (snowflake.ID, error) {
+func createTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbyStore, member discord.Member, generator discord.GuildAudioChannel, stillInGenerator func() bool, empty func(snowflake.ID) bool, postControls func(snowflake.ID) error) (snowflake.ID, error) {
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
@@ -108,6 +108,9 @@ func createTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbySto
 	}
 	id := channel.ID()
 	compensate := func(cause error) (snowflake.ID, error) {
+		if !empty(id) {
+			return id, fmt.Errorf("new lobby is occupied; retained for reconciliation: %w", cause)
+		}
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if cleanupErr := deleteTemporaryLobby(cleanup, api, store, id); cleanupErr != nil {
@@ -122,6 +125,9 @@ func createTemporaryLobby(ctx context.Context, api lobbyRoomAPI, store *lobbySto
 		return compensate(errors.New("member left the generator before the move"))
 	}
 	if _, err = api.UpdateMember(generator.GuildID(), member.User.ID, discord.MemberUpdate{ChannelID: omit.New(&id)}, rest.WithCtx(ctx)); err != nil {
+		if status, _, _ := discordFailure(err); status == 0 || status >= 500 {
+			return id, fmt.Errorf("move status unknown; retained tracked lobby: %w", err)
+		}
 		return compensate(err)
 	}
 	// An occupied lobby survives a failed control-message send, as in Python.
