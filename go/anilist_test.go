@@ -141,6 +141,12 @@ func normalizeCommandPayload(value any) any {
 	switch v := value.(type) {
 	case map[string]any:
 		for k, item := range v {
+			// discord.py emits integer permission bits; DisGo uses the API's
+			// decimal string representation of exactly the same bit set.
+			if k == "default_member_permissions" && item != nil {
+				item = fmt.Sprint(item)
+				v[k] = item
+			}
 			emptyOptions := false
 			if options, ok := item.([]any); ok && k == "options" && len(options) == 0 {
 				emptyOptions = true

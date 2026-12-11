@@ -129,6 +129,13 @@ func run(ctx context.Context, token, guild string) error {
 		commands = append(commands, steamCommand())
 		opts = append(opts, configureSteam(ctx, testGuild, steam))
 	}
+	honey, honeyErr := newHoneypot(ctx, db)
+	if honeyErr != nil {
+		slog.Warn("Honeypot unavailable; core commands remain enabled")
+	} else {
+		commands = append(commands, honeypotCommand())
+		opts = append(opts, configureHoneypot(ctx, testGuild, honey)...)
+	}
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")
@@ -137,6 +144,13 @@ func run(ctx context.Context, token, guild string) error {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		client.Close(closeCtx)
+	}()
+	defer func() {
+		shutdown()
+		waitForVoice()
+		if honey != nil {
+			honey.close()
+		}
 	}()
 
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -163,7 +177,6 @@ func run(ctx context.Context, token, guild string) error {
 	}
 	slog.Info("Sakamoto-Go is ready")
 	<-ctx.Done()
-	waitForVoice()
 	return nil
 }
 

@@ -29,6 +29,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/analytics`, SQLite development state | Python-generated report cases, persistence/restart, 90-day UTC retention, concurrent recording/dedup and privacy schema pass | pending real report | owner-only report; no production DB was opened |
 | `/anilist anime`, `manga`, `character`, `user`, `top`, `weekly` | pinned-Python registration + 15 embeds/6 descriptions; cache/coalescing, autocomplete, filters, ownership/expiry, entry-point REST payloads and race pass; live provider pass | no real slash invocation yet | public results/private errors, paging/autocomplete and defer difference remain unaccepted |
 | `/steam link`, `/steam lobby` | pinned command/error/resolve/lobby/Markdown fixtures; private/public entry points, SQLite relink/restart/concurrency and optional secret wiring pass | not invoked | explicit development Steam key + real account/joinable game required; source-bug differences recorded |
+| `/honeypot set`, `/honeypot log set`, message listener | source registration, 9 config replies/13 action outcomes, overwrite/role checks, restart, duplicate/race and compensating-unban tests pass | no real UI invocation yet; destructive actions always simulated | configuration/UI/log validation pending; simulation is not accepted moderation parity |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -43,7 +44,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Social redirects: all baseline hosts/prefixes implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] `/lobby set` and Temporary Lobby creation/ownership/empty-room cleanup.
 - [ ] `/clear`: implemented caller/bot permissions, 1–100/default 1, optional member, bulk recent/individual old messages, honest partial failures. T pass with simulated deletions; D destructive tests intentionally omitted.
-- [ ] Honeypot configuration, softban, post cleanup, optional log.
+- [ ] Honeypot: configuration, permissions, cached SQLite settings, softban/cleanup outcomes and optional log implemented. T pass against pinned outputs; development bans/unbans/deletes remain simulated and logs say SIMULATION. Real configuration UI pending; no user was banned or message deleted.
 - [ ] Voice Votekick, Temporary Rejoin Ban and restart-safe cleanup.
 - [ ] AniList: all six commands implemented; source payload/embed fixtures and real provider requests pass. Discord buttons/autocomplete/visibility and private-defer difference pending. No equivalence claim yet.
 - [ ] Steam: account linking and lobby implemented; source payload/output fixtures, isolated persistence and optional-token behavior T pass. Real provider/Discord/account/game checks pending development key; no production credential was used.
@@ -85,8 +86,8 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `integrations.steam` | `/steam link` | `steam_identifier: str` | Pinned registration/eight resolution-help outputs and private entry-point/persistence tests pass; key/account real check pending. |
 | `integrations.steam` | `/steam lobby` | `—` | Pinned five lobby outputs/embeds, HTTP errors/Markdown and public entry-point tests pass; actual joinable game pending. |
 | `moderation.clear` | `/clear` | `amount: app_commands.Range[int, 1, 100], user: Member \| None` | Permission/range/filter/partial-failure simulations; exact Python response payload comparison still pending. |
-| `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |
-| `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` | Pending implementation and source-contract comparison. |
+| `moderation.honeypot` | `/honeypot set` | `channel: TextChannel \| None` | Source registration/private config replies, overwrite errors, clear/default/restart and race pass; Discord UI pending, destructive actions simulated. |
+| `moderation.honeypot` | `/honeypot log set` | `channel: TextChannel \| None` | Source registration/private replies, different-channel invariant and log permissions pass; real config/log UI pending. |
 | `moderation.votekick` | `/votekick` | `member: Member` | Pending implementation and source-contract comparison. |
 
 | Module | Event/listener | Callback |

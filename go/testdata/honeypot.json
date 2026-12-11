@@ -1,0 +1,323 @@
+{
+  "command": {
+    "name": "honeypot",
+    "description": "Configure a channel that catches server-wide spam.",
+    "type": 1,
+    "options": [
+      {
+        "name": "log",
+        "description": "Configure honeypot logs.",
+        "type": 2,
+        "options": [
+          {
+            "name": "set",
+            "description": "Set or clear the honeypot log channel.",
+            "type": 1,
+            "options": [
+              {
+                "type": 7,
+                "name": "channel",
+                "description": "Staff log channel. Leave empty to clear it.",
+                "required": false,
+                "channel_types": [
+                  0,
+                  5
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "set",
+        "description": "Set or clear the spam honeypot channel.",
+        "type": 1,
+        "options": [
+          {
+            "type": 7,
+            "name": "channel",
+            "description": "Channel to use. Leave empty to clear the honeypot.",
+            "required": false,
+            "channel_types": [
+              0,
+              5
+            ]
+          }
+        ]
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": 8,
+    "contexts": null,
+    "integration_types": null
+  },
+  "actions": [
+    {
+      "name": "success",
+      "ban": 0,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Softbanned; recent messages removed.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "ban denied",
+      "ban": 403,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Ban failed: Discord denied the ban: test details. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "missing ban",
+      "ban": 403,
+      "unban": 0,
+      "delete": 0,
+      "canBan": false,
+      "above": true,
+      "outcome": "Ban failed: Sakamoto lacks Ban Members permission. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "role low",
+      "ban": 403,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": false,
+      "outcome": "Ban failed: Sakamoto's role is not above the member's. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "ban missing",
+      "ban": 404,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Ban failed: Discord could not find the requested resource: test details. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "ban server",
+      "ban": 500,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Ban status unknown: Discord server error: test details; check whether the member is banned. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "ban rejected",
+      "ban": 400,
+      "unban": 0,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Ban failed: Discord rejected the ban: test details. Recent messages may remain.",
+      "bans": 1,
+      "unbans": 0,
+      "deletes": 1
+    },
+    {
+      "name": "already unbanned",
+      "ban": 0,
+      "unban": 404,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Softbanned; recent messages removed.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "unban denied",
+      "ban": 0,
+      "unban": 403,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Unban denied: test details; manual unban required.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "unban server",
+      "ban": 0,
+      "unban": 500,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Unban status unknown: Discord server error: test details; check whether the member is banned.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "unban rejected",
+      "ban": 0,
+      "unban": 400,
+      "delete": 0,
+      "canBan": true,
+      "above": true,
+      "outcome": "Unban failed: test details; manual unban required.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "post gone",
+      "ban": 0,
+      "unban": 0,
+      "delete": 404,
+      "canBan": true,
+      "above": true,
+      "outcome": "Softbanned; recent messages removed.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    },
+    {
+      "name": "post deletion denied",
+      "ban": 0,
+      "unban": 0,
+      "delete": 403,
+      "canBan": true,
+      "above": true,
+      "outcome": "Softbanned; recent messages removed. Triggering message could not be deleted.",
+      "bans": 1,
+      "unbans": 1,
+      "deletes": 1
+    }
+  ],
+  "config": [
+    {
+      "name": "clear",
+      "log": false,
+      "channel": 0,
+      "botBan": true,
+      "view": true,
+      "send": true,
+      "attachments": true,
+      "text": ":white_check_mark: Honeypot cleared.",
+      "private": true,
+      "success": true
+    },
+    {
+      "name": "clear log",
+      "log": true,
+      "channel": 0,
+      "botBan": true,
+      "view": true,
+      "send": true,
+      "attachments": true,
+      "text": ":white_check_mark: Honeypot logging cleared.",
+      "private": true,
+      "success": true
+    },
+    {
+      "name": "set",
+      "log": false,
+      "channel": 11,
+      "botBan": true,
+      "view": true,
+      "send": true,
+      "attachments": true,
+      "text": ":white_check_mark: <#11> is the honeypot. Messages from human members other than the server owner trigger a softban and recent-message cleanup.",
+      "private": true,
+      "success": true
+    },
+    {
+      "name": "set log",
+      "log": true,
+      "channel": 12,
+      "botBan": true,
+      "view": true,
+      "send": true,
+      "attachments": true,
+      "text": ":white_check_mark: Honeypot logs set to <#12>.",
+      "private": true,
+      "success": true
+    },
+    {
+      "name": "need ban",
+      "log": false,
+      "channel": 11,
+      "botBan": false,
+      "view": true,
+      "send": true,
+      "attachments": true,
+      "text": ":x: Sakamoto needs the Ban Members permission.",
+      "private": true,
+      "success": false
+    },
+    {
+      "name": "need view",
+      "log": false,
+      "channel": 11,
+      "botBan": true,
+      "view": false,
+      "send": true,
+      "attachments": true,
+      "text": ":x: Sakamoto needs View Channel permission.",
+      "private": true,
+      "success": false
+    },
+    {
+      "name": "everyone send",
+      "log": false,
+      "channel": 11,
+      "botBan": true,
+      "view": true,
+      "send": false,
+      "attachments": true,
+      "text": ":x: Everyone needs Send Messages and Attach Files permissions.",
+      "private": true,
+      "success": false
+    },
+    {
+      "name": "everyone attach",
+      "log": false,
+      "channel": 11,
+      "botBan": true,
+      "view": true,
+      "send": true,
+      "attachments": false,
+      "text": ":x: Everyone needs Send Messages and Attach Files permissions.",
+      "private": true,
+      "success": false
+    },
+    {
+      "name": "log send",
+      "log": true,
+      "channel": 12,
+      "botBan": true,
+      "view": true,
+      "send": false,
+      "attachments": true,
+      "text": ":x: Sakamoto needs View Channel and Send Messages in the log channel.",
+      "private": true,
+      "success": false
+    }
+  ]
+}
