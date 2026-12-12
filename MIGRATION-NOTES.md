@@ -1,5 +1,11 @@
 # Migration notes
 
+## Voice acceptance and catalogue cleanup — 2026-12-12
+
+- The user confirms duplicate-start rejection was already checked and `/sakamoto-go-voice-stop` works. Do not ask for those same checks again. Together with sustained real DAVE, audible automatic network recovery and inspected process/socket cleanup, this closes the local-track prerequisite for music work. Production load, provider streams and long-outage/fresh-session recovery still need their own checks. The unrelated earlier 4014 cause remains unconfirmed.
+- The instrumented native development process ran from 15:50:47 to 16:01:11, handled real AniList interactions, then SIGTERM exited 0 without a race report. This rechecks the main gateway shutdown race exposed by the original integration probe. Log `/tmp/sakamoto-voice-check/anilist-fix-run.log`, SHA256 `2346d36625a6ddafa3517973ea6aa4ccfe9645cec596fa0b5b372b42771f7f95`.
+- Read-only Discord inventory found eighteen inherited global commands on development app `724297357675462758` alongside fifteen unique guild commands. Per the user's cleanup request, verified the development application ID and its sole test guild, saved the old public definitions to `/tmp/sakamoto-voice-check/legacy-dev-global.json`, then removed only that app's global catalogue. Readback proves zero globals and the complete guild definitions/IDs unchanged. No production application was addressed. `/sync` already bulk-replaces the guild catalogue, including stale guild commands; no delete/recreate loop or permanent global-mutation path was added. Client refresh may still be needed; same-named commands from Sakamoto Python remain a separate app.
+
 ## AniList deleted-reference regression — 2026-12-12
 
 - Re-read the pinned AniList callbacks and searched the baseline tests (no focused AniList cases). Python publicly defers, then its first followup completes that interaction. Go's earlier private defer + public followup + deletion left Discord's public result referring to a deleted original, exactly as shown in the user's captures. This was an incorrect Go response flow; button labels were not the cause.

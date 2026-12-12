@@ -56,7 +56,7 @@ Never run two instances with the same development token. Startup replaces this
 development app's selected-guild catalogue in one request, removing stale
 registrations from previous experiments. Other apps and global commands are untouched.
 
-## Local voice gate (unaccepted until live checks pass)
+## Local voice gate
 
 Use Connect and Speak in a regular test voice channel. Selecting a local audio
 file enables the native voice Docker target, `/sakamoto-go-voice`, and
@@ -88,12 +88,12 @@ the test container's network and restore it; require audible automatic recovery
 without another slash command or manual rejoin. A clean failure closes voice
 but does not pass recovery. Record the actual result in `MIGRATION-NOTES.md`.
 
-Latest live result: sustained encrypted audio, duplicate rejection and explicit
-stop cleanup passed; network interruption ended playback instead of recovering.
-A bounded transient-network retry candidate now passes offline native tests,
-including a typed missing-key-ratchet wait during epoch transitions, but has not
-passed the real interruption test. An earlier key-ratchet failure is unresolved
-live. The voice gate stays open.
+The local-track prerequisite passed on 2026-12-12: sustained real DAVE piano on
+ARM64, audible automatic recovery after an eight-second test network cut,
+duplicate rejection and explicit-stop cleanup. The main gateway also stopped
+cleanly under race instrumentation. This does not accept provider streams,
+Radio Garden, queue behavior, long-outage/fresh-session recovery or production
+capacity. Preserve the earlier failed attempts in the migration notes.
 
 An optional `TestLiveLocalTrack` integration probe is available with both native
 tags. It is skipped unless `SAKAMOTO_GO_LIVE_VOICE=1` is set. Run it in the native

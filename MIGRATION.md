@@ -20,7 +20,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | Slice | T | D | U / blocker |
 | --- | --- | --- | --- |
 | Base, `/info` | pass; original payload compared with truthful Go runtime | public original title/five fields/native OS verified in the user's 2026-12-12 capture | accepted on Linux ARM64 |
-| Local DAVE harness | pass incl. race/native; bounded network/rekey retry and synchronized upstream gateway pinned | sustained encrypted piano and eight-second network recovery pass; user confirmed audible recovery; cancellation removed connection/processes | fresh duplicate/explicit-stop confirmation and live race-free shutdown pending; earlier 4014 cause unconfirmed |
+| Local DAVE harness | pass incl. race/native; bounded network/rekey retry and synchronized upstream gateway pinned | sustained encrypted piano, automatic eight-second network recovery, duplicate rejection and explicit stop confirmed; resources removed; instrumented gateway shutdown clean | prerequisite accepted for music work; fresh-session/long-outage recovery and production load still unverified |
 | `/play query:<direct-audio-URL>`, `/stop` | preflight, HTTP loading cancellation, FFmpeg and race pass | not exercised as slash commands | real playback/stop; Stage, provider URLs and metadata pending |
 | `/help` | 9 pinned-Python callback outputs (complete embeds/text/visibility), defaults, nested usage, owner checks, pagination/concurrency/expiry pass | public overview and disabled expired buttons visible in user's capture | page navigation, private details and other-user refusal still need explicit confirmation |
 | Social redirects | 77 Python-generated rewrite/Markdown cases (42 Unicode whitespace regressions), Unicode message limits, race pass | pending real message | bot/DM exclusions and no mentions; Message Content intent required |
@@ -36,7 +36,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
-Pending reasons: queue/search/skip/provider playback and radio depend on the open basic voice gate. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration are still implementation slices unless their T/D/U row says otherwise; they are sequenced, not discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
+Pending reasons: the basic voice prerequisite now passes; provider playback, queue/search/skip and radio still require implementation and their own real checks. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration retain their T/D/U status; none is discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
 - [x] `/info` final equivalence on Linux ARM64: pinned embed/registration comparison plus user's 2026-12-12 public capture confirm original title, five fields, color/project and native OS/machine labels. Runtime truthfully reports Go 1.27.5.
@@ -51,10 +51,10 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Voice Votekick: command, buttons, inactivity expiry, quorum, once-only outcomes and persistent cleanup/retry implemented. T pass plus real ARM64 startup/schema/stop. Human interaction checks pending; moderation remains simulated, not production accepted.
 - [ ] AniList: all six commands implemented; pinned payload/embed fixtures and real provider requests pass. User confirms autocomplete/results. Public success now edits and retains the original interaction, fixing the deleted-reference regression; repeat its UI, paginated results and private failures. No equivalence claim yet.
 - [ ] Steam: account linking and lobby implemented; source payload/output fixtures, isolated persistence and optional-token behavior T pass. Real provider/Discord/account/game checks pending development key; no production credential was used.
-- [ ] **Voice prerequisite — OPEN, recovery demonstrated:** on 2026-12-12 local piano passed 60 seconds with real DAVE on ARM64. The same player resumed after an eight-second test network cut; the user confirmed hearing it again without relaunching. Cancellation then removed voice/UDP and left no FFmpeg. Earlier duplicate/stop checks passed on 2026-12-10; reconfirm them on this build and check live shutdown under race instrumentation. An earlier 4014 disconnect has an unconfirmed cause. The initial empty-channel probe remains failed evidence, not playback proof.
-- [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
+- [x] **Local voice prerequisite — PASSED 2026-12-12:** piano exceeded 60 seconds with real DAVE on ARM64; the same player recovered audibly after an eight-second test network cut. User confirmed the existing duplicate rejection and explicit stop without repeating them; voice/UDP/process cleanup was inspected. The instrumented development gateway subsequently stopped cleanly without a race report. This accepts the local-track prerequisite, not providers, long-outage/fresh-session recovery or production capacity. The initial empty-channel probe remains failed evidence.
+- [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Voice prerequisite passed; URL preview is not the complete port.
 - [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
-- [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
+- [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; voice prerequisite passed, implementation/parity/live checks pending.
 - [ ] Persistence migration/rollback: original schema compatibility tested on synthetic data and a separate backup; no deployment data touched. Resolve legacy room ownership and verify the actual cutover/rollback only after feature acceptance and explicit authorization.
 
 ## Source inventory (pinned Python SHA)
@@ -67,10 +67,10 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | --- | --- | --- | --- |
 | `audio.music` | `/play` | `query: str` | Preview only: URL preflight/FFmpeg cancellation tests; full Python contract and real D pending (voice). |
 | `audio.music` | `/stop` | `—` | Preview cleanup tests; source UI, shared radio/music behavior and real D pending (voice). |
-| `audio.music` | `/queue` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
-| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Pending implementation/comparison; voice gate blocks dependent audio only. |
-| `audio.radio` | `/radio search` | `query: str` | Pending implementation/comparison; voice gate blocks dependent audio only. |
-| `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
+| `audio.music` | `/queue` | `—` | Pending implementation/comparison; local voice prerequisite passed. |
+| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Pending implementation/comparison; local voice prerequisite passed. |
+| `audio.radio` | `/radio search` | `query: str` | Pending implementation/comparison; local voice prerequisite passed. |
+| `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; local voice prerequisite passed. |
 | `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private outcomes and creation/control payloads pass; event/component/modal/restart/race simulations pass. Real Discord room/UI/restart pending. |
 | `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Four complete pinned-Python embeds (including inline flags and prefix-name sorting), guild-only registration and persistence/race tests; real owner UI pending. |
 | `core.loader` | `/load` | `extension: str` | Source registration/private outcomes captured; Go hot-code loading design pending. |
