@@ -1,5 +1,11 @@
 # Migration notes
 
+## Recurring command reconciliation — 2026-12-12
+
+- The user correctly rejected one-off cleanup as recurrence prevention. Startup, slash `/sync` and mention sync now share guarded reconciliation: inspect legacy globals, clear them only when present, then replace the complete guild catalogue. Cleanup is restricted to development app `724297357675462758` **and** test guild `1356701592157556987`; other identities retain guild-only registration. Global writes always send `[]`, never new commands. An inspection/cleanup failure or nonempty cleanup result prevents a false success. Python's actual global+guild publication remains outside the migration scope.
+- Regression tests recreate globals after a successful sync and remove them again; repeated clean sync avoids another global write. Both scope guards, lookup/clear failures, non-owner rejection, exact SDK HTTP routes/body and unchanged prefix response pass. Default tests/vet/race and native tagged race pass on ARM64. No global command will be registered merely to seed a live regression test.
+- User report: slash sync returns the expected private fifteen-command reply; AniList's no-results reply now has no deleted reference; top returns ten ranked titles and both page buttons work. These are D/U evidence for those paths, not acceptance of every AniList command. No repeated voice validation is required.
+
 ## Voice acceptance and catalogue cleanup — 2026-12-12
 
 - The user confirms duplicate-start rejection was already checked and `/sakamoto-go-voice-stop` works. Do not ask for those same checks again. Together with sustained real DAVE, audible automatic network recovery and inspected process/socket cleanup, this closes the local-track prerequisite for music work. Production load, provider streams and long-outage/fresh-session recovery still need their own checks. The unrelated earlier 4014 cause remains unconfirmed.

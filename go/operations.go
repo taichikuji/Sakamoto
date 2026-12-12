@@ -59,12 +59,36 @@ func operationCommands() []discord.SlashCommandCreate {
 }
 
 type guildCommandAPI interface {
+	GetGlobalCommands(snowflake.ID, bool, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
+	SetGlobalCommands(snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 	SetGuildCommands(snowflake.ID, snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 }
+
+// Only this confirmed development app/guild may remove inherited globals.
+// This is migration cleanup, not a production command registration policy.
+const (
+	developmentApplication snowflake.ID = 724297357675462758
+	developmentGuild       snowflake.ID = 1356701592157556987
+)
 
 func replaceTestGuildCommands(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) ([]discord.ApplicationCommand, error) {
 	if application == 0 || guild == 0 {
 		return nil, fmt.Errorf("test application and guild are required")
+	}
+	if application == developmentApplication && guild == developmentGuild {
+		legacy, err := api.GetGlobalCommands(application, false, rest.WithCtx(ctx))
+		if err != nil {
+			return nil, fmt.Errorf("inspect legacy development commands: %w", err)
+		}
+		if len(legacy) != 0 {
+			remaining, err := api.SetGlobalCommands(application, []discord.ApplicationCommandCreate{}, rest.WithCtx(ctx))
+			if err != nil {
+				return nil, fmt.Errorf("remove legacy development commands: %w", err)
+			}
+			if len(remaining) != 0 {
+				return nil, fmt.Errorf("legacy development global commands remain")
+			}
+		}
 	}
 	creates := make([]discord.ApplicationCommandCreate, len(commands))
 	for i, command := range commands {

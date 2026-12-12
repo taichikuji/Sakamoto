@@ -30,8 +30,11 @@ overrides the file. Don't include your token in logs or chat.
 Development SQLite state lives in `data/sakamoto-go.sqlite` inside the separate
 Compose `development_data` volume. Stopping/removing test containers preserves
 it. Python's database is not mounted. Owner `/analytics` reports only aggregate
-command outcomes with 90-day UTC retention, and `/sync` targets this test guild
-only. Test coverage and remaining human checks are tracked in `MIGRATION.md`.
+command outcomes with 90-day UTC retention, and `/sync` registers commands only
+in this test guild. Startup, slash sync and mention sync also inspect/remove
+legacy globals for the confirmed development app `724297357675462758` paired
+with test guild `1356701592157556987`. They never register globals or clear
+another application's catalogue. Test coverage is tracked in `MIGRATION.md`.
 
 Steam is optional. For development, explicitly export `SAKAMOTO_GO_STEAM_TOKEN`
 in the launcher's environment; the optional Compose file passes it as a secret,
@@ -54,7 +57,8 @@ development reply passed on ARM64; final restored UI confirmation is pending.
 See [migration notes](../MIGRATION-NOTES.md).
 Never run two instances with the same development token. Startup replaces this
 development app's selected-guild catalogue in one request, removing stale
-registrations from previous experiments. Other apps and global commands are untouched.
+registrations from previous experiments. The guarded cleanup above prevents
+inherited development globals from leaving duplicate commands in the picker.
 
 ## Local voice gate
 

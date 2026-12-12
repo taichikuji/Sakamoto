@@ -34,19 +34,29 @@ func TestMentionSyncMatchesPythonParser(t *testing.T) {
 		}
 	}
 }
-func TestMentionSyncPublicOwnerResponseAndGuildOnlyAPI(t *testing.T) {
+func TestMentionSyncPublicOwnerResponseAndDevelopmentCleanup(t *testing.T) {
 	for _, user := range []int{7, 8} {
 		t.Run(fmt.Sprint(user), func(t *testing.T) {
 			var message discord.MessageCreate
 			var syncs int
+			var globalClears int
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/applications/@me"):
-					fmt.Fprint(w, `{"id":"3","owner":{"id":"7"}}`)
+					fmt.Fprintf(w, `{"id":"%s","owner":{"id":"7"}}`, developmentApplication)
+				case r.Method == http.MethodGet && r.URL.Path == "/applications/"+developmentApplication.String()+"/commands":
+					fmt.Fprintf(w, `[{"id":"55","application_id":"%s","type":1,"name":"old","description":"Legacy command"}]`, developmentApplication)
+				case r.Method == http.MethodPut && r.URL.Path == "/applications/"+developmentApplication.String()+"/commands":
+					var commands []json.RawMessage
+					if err := json.NewDecoder(r.Body).Decode(&commands); err != nil || commands == nil || len(commands) != 0 {
+						t.Error("cleanup must send an empty JSON array, never register globals")
+					}
+					globalClears++
+					fmt.Fprint(w, `[]`)
 				case r.Method == http.MethodPut:
 					syncs++
-					if r.URL.Path != "/applications/3/guilds/42/commands" {
+					if r.URL.Path != "/applications/"+developmentApplication.String()+"/guilds/"+developmentGuild.String()+"/commands" {
 						t.Error("sync escaped test guild")
 					}
 					fmt.Fprint(w, `[]`)
@@ -62,19 +72,19 @@ func TestMentionSyncPublicOwnerResponseAndGuildOnlyAPI(t *testing.T) {
 			}))
 			defer server.Close()
 			api := rest.New(rest.NewClient("fixture", rest.WithURL(server.URL), rest.WithHTTPClient(server.Client())))
-			e := &events.MessageCreate{GenericMessage: &events.GenericMessage{GenericEvent: events.NewGenericEvent(&bot.Client{Rest: api, ApplicationID: 3}, 0, 0)}}
+			e := &events.MessageCreate{GenericMessage: &events.GenericMessage{GenericEvent: events.NewGenericEvent(&bot.Client{Rest: api, ApplicationID: developmentApplication}, 0, 0)}}
 			e.ChannelID = 11
 			e.Message.Author.ID = snowflake.ID(user)
-			if err := replyPrefixSync(t.Context(), e, 42, operationCommands(), &applicationOwners{}); err != nil {
+			if err := replyPrefixSync(t.Context(), e, developmentGuild, operationCommands(), &applicationOwners{}); err != nil {
 				t.Fatal(err)
 			}
 			if message.Flags != 0 {
 				t.Fatal("mention reply private")
 			}
-			if user == 8 && (message.Content != ":x: Only the bot owner can run this command." || syncs != 0) {
+			if user == 8 && (message.Content != ":x: Only the bot owner can run this command." || syncs != 0 || globalClears != 0) {
 				t.Fatal("non-owner sync allowed")
 			}
-			if user == 7 && (syncs != 1 || message.Content != "No commands synced guild 42.\n\n**Note:** Restart Discord client to see changes.") {
+			if user == 7 && (syncs != 1 || globalClears != 1 || message.Content != "No commands synced guild "+developmentGuild.String()+".\n\n**Note:** Restart Discord client to see changes.") {
 				t.Fatal("owner response differs", message.Content)
 			}
 		})
