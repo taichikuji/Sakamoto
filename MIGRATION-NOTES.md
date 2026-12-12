@@ -1,5 +1,11 @@
 # Migration notes
 
+## Button responsiveness investigation — 2026-12-12
+
+- The user reports Python's page buttons feel faster than Yui's. Both implementations change an already-loaded result set without contacting AniList; Go's embeds are prepared before the click. The active development executable was still built with `-race` for concurrency checks, so it was unsuitable for a performance comparison.
+- A local ARM64 benchmark exercised the real page-change function and SDK JSON payload with ten representative cached embeds, three one-second runs per variant, excluding network and discarding log output. Normal build: 6148/6183/6229 ns per turn; race build: 140296/139315/138978 ns. Those absolute times are below 0.2 ms and do not establish the cause of the perceived Discord delay. Raw results and the temporary benchmark source are in `/tmp/sakamoto-voice-check/button-{normal,race}-bench.txt` and `button_latency_bench_test.go`; the temporary mount placeholder was removed from the checkout.
+- Added temporary per-button timings for page-lock waiting and the response call, logging only the command family and durations after releasing the page lock. No command/UI/cache behavior or background work was added. Default tests/vet/race and native tagged race pass. The comparison executable is compiled normally for Linux ARM64 without `-race`; final build metadata is `/tmp/sakamoto-voice-check/latency-build.txt`. Real click samples and the user's comparison remain pending; do not claim a latency improvement yet. Remove or lower the diagnostic logging after this investigation.
+
 ## Recurring command reconciliation — 2026-12-12
 
 - The user correctly rejected one-off cleanup as recurrence prevention. Startup, slash `/sync` and mention sync now share guarded reconciliation: inspect legacy globals, clear them only when present, then replace the complete guild catalogue. Cleanup is restricted to development app `724297357675462758` **and** test guild `1356701592157556987`; other identities retain guild-only registration. Global writes always send `[]`, never new commands. An inspection/cleanup failure or nonempty cleanup result prevents a false success. Python's actual global+guild publication remains outside the migration scope.

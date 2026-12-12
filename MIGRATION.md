@@ -36,6 +36,8 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
+- [ ] Button responsiveness: user reports slower Go paging than Python. Local page/payload cost measured below 0.2 ms even with race instrumentation; end-to-end cause unproven. Normal ARM64 build and temporary queue/response timing logs prepared for real click samples; perceived responsiveness remains U.
+
 Pending reasons: the basic voice prerequisite now passes; provider playback, queue/search/skip and radio still require implementation and their own real checks. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration retain their T/D/U status; none is discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
