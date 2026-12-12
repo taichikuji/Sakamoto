@@ -1,5 +1,9 @@
 # Migration notes
 
+- Owner loader contract captured from the pinned implementation: three registrations and eighteen private callback outcomes in `go/testdata/loader.json`, including owner denial and relative paths prefixed with `extensions.`. No loader command is implemented or registered in Go. As required by CONTEXT, replacement must work without restarting the bot; resetting compiled-in state is not equivalent to loading changed code. Native Go plugins cannot unload code and impose ABI constraints. The replacement mechanism remains an explicit design decision, deferred while music takes priority; no functionality has been discarded or accepted as equivalent.
+
+- Current priority (2026-12-12): finish the data-compatibility slice, then stabilize real DAVE playback/recovery before music and Radio Garden. Preserve Python's complete command/interaction contract; production-ready audio and an eventual complete replacement remain the targets. Do not widen queue/providers while the voice gate is unresolved. Other inventory entries retain their actual status.
+
 - Persistence compatibility: Go reads a copy built from the seven exact pinned Python table definitions, including snowflakes above 2^53, Steam links, generator/active-room IDs, honeypot settings, nullable/fractional pending rejoin bans and retained analytics. Existing Python queries read Go writes; unknown extension data survives. An offline synthetic backup's SHA256 stays unchanged. Default tests/vet/race pass on ARM64. No real Python database was opened, no cutover was performed, and missing legacy room owners are not invented. Deployment and rollback remain separate acceptance gates.
 
 ## Decisions

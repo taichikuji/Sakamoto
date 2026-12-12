@@ -1,0 +1,187 @@
+{
+  "source": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "commands": [
+    {
+      "name": "load",
+      "description": "Load an extension.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "extension",
+          "description": "Extension path relative to `extensions.`, such as `audio.music`.",
+          "required": true
+        }
+      ],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    },
+    {
+      "name": "unload",
+      "description": "Unload an extension.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "extension",
+          "description": "Loaded extension path relative to `extensions.`.",
+          "required": true
+        }
+      ],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    },
+    {
+      "name": "reload",
+      "description": "Reload an extension.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "extension",
+          "description": "Loaded extension path relative to `extensions.`.",
+          "required": true
+        }
+      ],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    }
+  ],
+  "replies": [
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": null,
+      "private": true,
+      "text": ":white_check_mark: Loaded extension 'audio.music' successfully."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "ExtensionAlreadyLoaded",
+      "private": true,
+      "text": ":information_source: Extension 'audio.music' is already loaded."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "ExtensionNotFound",
+      "private": true,
+      "text": ":x: Extension 'audio.music' not found."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "ExtensionFailed",
+      "private": true,
+      "text": ":x: Extension 'audio.music' failed to load due to an error."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "NoEntryPointError",
+      "private": true,
+      "text": ":x: Extension 'audio.music' does not have a setup function."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "RuntimeError",
+      "private": true,
+      "text": ":x: An unexpected error occurred while loading the extension."
+    },
+    {
+      "action": "load",
+      "extension": "audio.music",
+      "error": "CheckFailure",
+      "private": true,
+      "text": ":x: Only the bot owner can run this command."
+    },
+    {
+      "action": "unload",
+      "extension": "audio.music",
+      "error": null,
+      "private": true,
+      "text": ":white_check_mark: Unloaded extension 'audio.music' successfully."
+    },
+    {
+      "action": "unload",
+      "extension": "audio.music",
+      "error": "ExtensionNotLoaded",
+      "private": true,
+      "text": ":information_source: Extension 'audio.music' is not loaded."
+    },
+    {
+      "action": "unload",
+      "extension": "audio.music",
+      "error": "RuntimeError",
+      "private": true,
+      "text": ":x: An unexpected error occurred while unloading the extension."
+    },
+    {
+      "action": "unload",
+      "extension": "audio.music",
+      "error": "CheckFailure",
+      "private": true,
+      "text": ":x: Only the bot owner can run this command."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": null,
+      "private": true,
+      "text": ":white_check_mark: Reloaded extension 'audio.music' successfully."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "ExtensionNotLoaded",
+      "private": true,
+      "text": ":x: Extension 'audio.music' is not loaded."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "ExtensionNotFound",
+      "private": true,
+      "text": ":x: Extension 'audio.music' not found."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "ExtensionFailed",
+      "private": true,
+      "text": ":x: Extension 'audio.music' failed to reload due to an error."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "NoEntryPointError",
+      "private": true,
+      "text": ":x: Extension 'audio.music' does not have a setup function."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "RuntimeError",
+      "private": true,
+      "text": ":x: An unexpected error occurred while reloading the extension."
+    },
+    {
+      "action": "reload",
+      "extension": "audio.music",
+      "error": "CheckFailure",
+      "private": true,
+      "text": ":x: Only the bot owner can run this command."
+    }
+  ]
+}

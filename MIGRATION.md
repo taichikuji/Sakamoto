@@ -73,9 +73,9 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; voice gate blocks dependent audio only. |
 | `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private outcomes and creation/control payloads pass; event/component/modal/restart/race simulations pass. Real Discord room/UI/restart pending. |
 | `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Four complete pinned-Python embeds (including inline flags and prefix-name sorting), guild-only registration and persistence/race tests; real owner UI pending. |
-| `core.loader` | `/load` | `extension: str` | Pending implementation and source-contract comparison. |
-| `core.loader` | `/unload` | `extension: str` | Pending implementation and source-contract comparison. |
-| `core.loader` | `/reload` | `extension: str` | Pending implementation and source-contract comparison. |
+| `core.loader` | `/load` | `extension: str` | Source registration/private outcomes captured; Go hot-code loading design pending. |
+| `core.loader` | `/unload` | `extension: str` | Source registration/private outcomes captured; Go lifecycle implementation pending. |
+| `core.loader` | `/reload` | `extension: str` | Source registration/private outcomes captured; replacing compiled code without restarting remains unresolved. |
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
 | `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild-only API tests pass; real commands and production global scope pending. |
 | `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
