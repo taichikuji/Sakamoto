@@ -39,7 +39,7 @@ func TestSocialRedirectPythonCases(t *testing.T) {
 func TestRedirectLongEscapedMessagesPreserveContent(t *testing.T) {
 	input := strings.Repeat("*", 1700) + "😀 https://x.com/a"
 	chunks := redirectChunks(input)
-	if len(chunks) < 2 || strings.Join(chunks, "") != escapeRedirect(socialReplacer.Replace(input)) {
+	if len(chunks) < 2 || strings.Join(chunks, "") != escapeMarkdown(socialReplacer.Replace(input)) {
 		t.Fatal("lost long message content")
 	}
 	for _, chunk := range chunks {

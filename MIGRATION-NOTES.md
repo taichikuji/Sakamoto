@@ -1,5 +1,7 @@
 # Migration notes
 
+- Music now needs the same default `discord.py.escape_markdown` behavior already implemented for redirects. Moved that existing helper into `go/markdown.go` without changing its matching rules, rather than maintaining a second parser. The existing 77 redirect fixtures and the new pinned music-title cases verify URL punctuation and Unicode whitespace behavior.
+
 - Responsiveness investigation deferred at the user's request; music and Radio Garden take priority. Five real AniList button samples measured response calls of 459.632/716.637/513.340/411.073/514.302 ms, with 0–1 µs page-lock waits. The user still finds Python faster without race instrumentation; the cause remains unproven. Removed the temporary timing logs; retain the normal build and existing evidence. Do not mark this performance issue resolved.
 
 ## Button responsiveness investigation — 2026-12-12

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -26,22 +25,6 @@ var socialReplacer = func() *strings.Replacer {
 	return strings.NewReplacer(pairs...)
 }()
 
-// Match discord.py escape_markdown(ignore_links=True), keeping URL punctuation intact.
-// Go's RE2 \s is ASCII-only; Python also includes Unicode separators and C0
-// information separators. Keep the same set both inside and outside classes.
-const redirectWhitespace = `\t-\r\x1c-\x1f\x85\p{Z}`
-
-var redirectMarkdown = regexp.MustCompile("(?m)(?P<url><[^: >]+:/[^ >]+>|(?:https?|steam)://[^" + redirectWhitespace + "<]+[^<.,:;\"'\\]" + redirectWhitespace + "])|(?P<markdown>[_\\\\~|*`]|^>(?:>>)?[" + redirectWhitespace + "]|\\[.+\\]\\(.+\\)|^#{1,3}|^[" + redirectWhitespace + "]*-)")
-
-func escapeRedirect(text string) string {
-	return redirectMarkdown.ReplaceAllStringFunc(text, func(match string) string {
-		if redirectMarkdown.FindStringSubmatch(match)[1] != "" {
-			return match
-		}
-		return "\\" + match
-	})
-}
-
 func redirectChunks(text string) []string {
 	if !strings.Contains(text, "http://") && !strings.Contains(text, "https://") {
 		return nil
@@ -50,7 +33,7 @@ func redirectChunks(text string) []string {
 	if fixed == text {
 		return nil
 	}
-	fixed = escapeRedirect(fixed)
+	fixed = escapeMarkdown(fixed)
 	var chunks []string
 	start, units := 0, 0
 	for i, r := range fixed {
