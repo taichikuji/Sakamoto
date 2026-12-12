@@ -138,10 +138,9 @@ func runAniList(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 		_ = private(fmt.Sprintf(":x: Enter a %s %s to search for.", sub, noun))
 		return
 	}
-	// Python's public defer makes its later ephemeral errors public in Discord.
-	// Keep this candidate private until the result is known; this difference is
-	// explicitly unaccepted in MIGRATION.md pending review of the source bug.
-	if e.DeferCreateMessage(true, rest.WithCtx(work)) != nil {
+	// Retain the original public interaction on success, as Python does.
+	// Deleting a private placeholder leaves a broken reply reference on Discord.
+	if e.DeferCreateMessage(false, rest.WithCtx(work)) != nil {
 		return
 	}
 	var results []aniResult
@@ -169,32 +168,28 @@ func runAniList(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 				text = fmt.Sprintf(":mag: No %s found for `%s`.", sub, query)
 			}
 		}
-		_, _ = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &text, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
-		return
-	}
-	// Resolve the private defer before sending a genuinely public followup.
-	placeholder := "\u200b"
-	if _, err = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &placeholder}, rest.WithCtx(work)); err != nil {
-		return
-	}
-	defer func() {
-		cleanup, stop := context.WithTimeout(ctx, 3*time.Second)
-		defer stop()
-		_ = e.Client().Rest.DeleteInteractionResponse(e.ApplicationID(), e.Token(), rest.WithCtx(cleanup))
-	}()
-	var messageID snowflake.ID
-	post := func(message discord.MessageCreate) error {
-		sent, err := e.Client().Rest.CreateFollowupMessage(e.ApplicationID(), e.Token(), message, rest.WithCtx(work))
-		if err == nil {
-			messageID = sent.ID
+		// Resolve the defer before a private followup: Discord otherwise ignores
+		// its ephemeral flag. Only the empty loading placeholder is deleted;
+		// successful results never depend on a deleted interaction message.
+		placeholder := "\u200b"
+		if _, err = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &placeholder}, rest.WithCtx(work)); err != nil {
+			return
 		}
+		defer func() {
+			cleanup, stop := context.WithTimeout(ctx, 3*time.Second)
+			defer stop()
+			_ = e.Client().Rest.DeleteInteractionResponse(e.ApplicationID(), e.Token(), rest.WithCtx(cleanup))
+		}()
+		_, _ = e.Client().Rest.CreateFollowupMessage(e.ApplicationID(), e.Token(), discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
+		return
+	}
+	post := func(message discord.MessageCreate) error {
+		update := discord.MessageUpdate{Embeds: &message.Embeds, AllowedMentions: message.AllowedMentions}
+		if len(message.Components) != 0 {
+			update.Components = &message.Components
+		}
+		_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), update, rest.WithCtx(work))
 		return err
 	}
-	edit := func(update discord.MessageUpdate) error {
-		editCtx, stop := context.WithTimeout(ctx, 3*time.Second)
-		defer stop()
-		_, err := e.Client().Rest.UpdateFollowupMessage(e.ApplicationID(), e.Token(), messageID, update, rest.WithCtx(editCtx))
-		return err
-	}
-	outcome.finish(pager.show(ctx, e, aniPages(results, kind, cached, sub == "top"), 5*time.Minute, aniOwnerError, post, edit) == nil)
+	outcome.finish(pager.show(ctx, e, aniPages(results, kind, cached, sub == "top"), 5*time.Minute, aniOwnerError, post, nil) == nil)
 }

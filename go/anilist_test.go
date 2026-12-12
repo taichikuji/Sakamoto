@@ -54,23 +54,38 @@ func TestAniListEmbedsMatchPinnedPython(t *testing.T) {
 }
 
 func TestAniListThroughCommandEntryPoint(t *testing.T) {
-	for _, success := range []bool{false, true} {
-		t.Run(fmt.Sprint(success), func(t *testing.T) {
+	for _, count := range []int{-1, 0, 1, 2} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if !success {
+				if count < 0 {
 					w.WriteHeader(429)
 					return
 				}
-				fmt.Fprint(w, `{"data":{"Page":{"media":[{"title":{"romaji":"Naruto"}},{"title":{"romaji":"Naruto 2"}}]}}}`)
+				media := []any{}
+				for i := range count {
+					media = append(media, map[string]any{"title": map[string]string{"romaji": fmt.Sprintf("Naruto %d", i+1)}})
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"Page": map[string]any{"media": media}}})
 			}))
 			defer provider.Close()
 			var mu sync.Mutex
 			var methods []string
 			var messages []discord.MessageCreate
+			var updates []discord.MessageUpdate
 			discordAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
 				methods = append(methods, r.Method)
+				if r.Method == http.MethodPatch {
+					if !strings.HasSuffix(r.URL.Path, "/messages/@original") {
+						t.Error("result no longer edits the original slash interaction")
+					}
+					var update discord.MessageUpdate
+					if err := json.NewDecoder(r.Body).Decode(&update); err != nil {
+						t.Error(err)
+					}
+					updates = append(updates, update)
+				}
 				if r.Method == http.MethodPost {
 					var message discord.MessageCreate
 					if err := json.NewDecoder(r.Body).Decode(&message); err != nil {
@@ -92,8 +107,8 @@ func TestAniListThroughCommandEntryPoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.Respond = func(kind discord.InteractionResponseType, value discord.InteractionResponseData, _ ...rest.RequestOpt) error {
-				if kind != discord.InteractionResponseTypeDeferredCreateMessage || value.(discord.MessageCreate).Flags != discord.MessageFlagEphemeral {
-					t.Error("defer must keep failures private")
+				if kind != discord.InteractionResponseTypeDeferredCreateMessage || value != nil {
+					t.Error("defer must match Python's public loading state")
 				}
 				return nil
 			}
@@ -103,17 +118,25 @@ func TestAniListThroughCommandEntryPoint(t *testing.T) {
 			runAniList(ctx, e, e.Data.(discord.SlashCommandInteractionData), newAniList(provider.Client(), provider.URL), pager)
 			mu.Lock()
 			defer mu.Unlock()
-			if !success {
-				if strings.Join(methods, ",") != "PATCH" || len(messages) != 0 {
-					t.Fatal("provider failure created a public message", methods)
+			if count <= 0 {
+				if strings.Join(methods, ",") != "PATCH,POST,DELETE" || len(messages) != 1 || messages[0].Flags != discord.MessageFlagEphemeral {
+					t.Fatal("failure did not resolve loading, send privately and clean up", methods)
+				}
+				want := ":x: AniList API is rate limiting requests. Please try again later."
+				if count == 0 {
+					want = ":mag: No anime found for `Naruto`."
+				}
+				if messages[0].Content != want || updates[0].Content == nil || *updates[0].Content != "\u200b" {
+					t.Fatal("failure text or defer resolution changed")
 				}
 				return
 			}
-			if strings.Join(methods, ",") != "PATCH,POST,DELETE" || len(messages) != 1 {
-				t.Fatal("defer/followup cleanup differs", methods)
+			if strings.Join(methods, ",") != "PATCH" || len(messages) != 0 || len(updates) != 1 {
+				t.Fatal("successful result created/deleted a message instead of retaining the interaction", methods)
 			}
-			if messages[0].Flags != 0 || messages[0].Embeds[0].Title != "Naruto" || len(messages[0].Components) != 1 {
-				t.Fatal("result not public with controls")
+			update := updates[0]
+			if update.Embeds == nil || (*update.Embeds)[0].Title != "Naruto 1" || (count == 1 && update.Components != nil) || (count > 1 && (update.Components == nil || len(*update.Components) != 1)) {
+				t.Fatal("result lost its embed or controls")
 			}
 		})
 	}
