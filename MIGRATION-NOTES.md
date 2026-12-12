@@ -1,5 +1,7 @@
 # Migration notes
 
+- Persistence compatibility: Go reads a copy built from the seven exact pinned Python table definitions, including snowflakes above 2^53, Steam links, generator/active-room IDs, honeypot settings, nullable/fractional pending rejoin bans and retained analytics. Existing Python queries read Go writes; unknown extension data survives. An offline synthetic backup's SHA256 stays unchanged. Default tests/vet/race pass on ARM64. No real Python database was opened, no cutover was performed, and missing legacy room owners are not invented. Deployment and rollback remain separate acceptance gates.
+
 ## Decisions
 
 - The latest instruction supersedes starting from `main`: reuse local `go-dot`, without recovering old commits or publishing it. A separate worktree avoids mixing the user's uncommitted skill edit with migration changes.

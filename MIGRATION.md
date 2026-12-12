@@ -3,7 +3,7 @@
 - Python behavior reference: local `main` at `5d1039043b9af082cbcb14f169cab223f788e858`.
 - Starting implementation: local `go-dot` at `682e9cf169d866251b6b6ca30899b6fc909ab0e6`.
 - Working branch: `go-migration`, initially at the Go SHA above. Local milestone commit authorized; no push.
-- Current checkout: `/home/taichums/projects/Sakamoto`. Initial validation used `/tmp/sakamoto-go-migration`; the user's uncommitted skill edit remains excluded. These are local SHAs, without a remote refresh.
+- Current checkout: `/home/taichums/projects/Sakamoto`. Initial validation used `/tmp/sakamoto-go-migration`; user-owned skill changes are excluded from migration commits. These are local SHAs, without a remote refresh.
 
 ## Acceptance
 
@@ -32,6 +32,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 | `/honeypot set`, `/honeypot log set`, message listener | source registration, 9 config replies/13 action outcomes, overwrite/role checks, restart, duplicate/race and compensating-unban tests pass | no real UI invocation yet; destructive actions always simulated | configuration/UI/log validation pending; simulation is not accepted moderation parity |
 | `/lobby set`, room lifecycle and controls | pinned registration/replies/create payload/embed/buttons/modal/overwrite states; SQLite restart, duplicate joins, stale cleanup, cache-ready reconciliation, ownership, private component/modal entry points, cancellation/race pass | no real UI or room invocation yet | actual generator join/move/empty cleanup, lock/unlock/rename and restart UI pending; reliability differences documented |
 | Voice Votekick and Temporary Rejoin Ban | pinned registration/cards/rejections/quorums; slash/component simulations, inactivity/stale timers, once-only outcomes, ready/retry/restart cleanup and race pass | actual ARM64 startup/registration/schema/stop pass; no human vote | real UI/role/channel checks pending; disconnect/permissions are explicitly simulated |
+| Existing Python SQLite data | seven original table definitions, synthetic large IDs, settings, links, statistics and pending cleanup read correctly; Go writes remain readable; untouched rollback copy verified by hash; tests/race pass | no deployment database opened | actual cutover/rollback pending; old Temporary Lobbies lack persisted owners |
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
@@ -54,7 +55,7 @@ Pending reasons: queue/search/skip/provider playback and radio depend on the ope
 - [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Blocked by voice prerequisite.
 - [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
 - [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; blocked by voice prerequisite.
-- [ ] Persistence migration/rollback and production deployment, only after feature acceptance and explicit authorization.
+- [ ] Persistence migration/rollback: original schema compatibility tested on synthetic data and a separate backup; no deployment data touched. Resolve legacy room ownership and verify the actual cutover/rollback only after feature acceptance and explicit authorization.
 
 ## Source inventory (pinned Python SHA)
 
