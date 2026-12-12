@@ -1,5 +1,6 @@
 services:
   bot:
+    init: true
     build:
       context: .
       target: ${SAKAMOTO_GO_DOCKER_TARGET:-text}

@@ -1,5 +1,12 @@
 # Migration notes
 
+## URL source resolution — 2026-12-12
+
+- Read pinned `music.py` resolution/play/stop and `_audio_engine.py` admission, announcements and cleanup, plus their focused Python tests. URL metadata preserves title, duration, canonical source URL and copy eligibility; eight cases and eleven Markdown cases come from executing the pinned Python implementation. Now-playing and stop replies were also captured from the original callbacks. No search, queue or radio acceptance is implied.
+- Use a cancellable yt-dlp subprocess instead of embedding the Python bot. The native image pins official yt-dlp `2026.12.06` with architecture-specific SHA256 checks; its standalone executable bundles its own interpreter. The text image needs neither this executable nor native voice libraries. No bot credentials, user configuration, plugins or cookies are inherited by extraction; input is HTTP(S), output is bounded and metadata is compact.
+- Preserve the 256-entry FIFO cache, signed-URL expiry minus one minute, 29-minute fallback and request coalescing. Expire on access/insertion rather than maintaining a background timer. Cancel the extractor process group and await exit when its final waiter stops; cancelling one of several waiters leaves the others running. Closing prevents cache refill. Compose `init: true` reaps orphaned probes. Concurrency, expiry, malformed output and child cancellation pass native race checks on ARM64.
+- Python edge cases not copied: booleans/negative durations can become misleading times; non-finite expiry values can bypass useful expiry handling. Go treats invalid durations as unavailable and invalid expiries as the normal bounded fallback. Normal source-generated cases match exactly.
+
 - Music now needs the same default `discord.py.escape_markdown` behavior already implemented for redirects. Moved that existing helper into `go/markdown.go` without changing its matching rules, rather than maintaining a second parser. The existing 77 redirect fixtures and the new pinned music-title cases verify URL punctuation and Unicode whitespace behavior.
 
 - Responsiveness investigation deferred at the user's request; music and Radio Garden take priority. Five real AniList button samples measured response calls of 459.632/716.637/513.340/411.073/514.302 ms, with 0–1 µs page-lock waits. The user still finds Python faster without race instrumentation; the cause remains unproven. Removed the temporary timing logs; retain the normal build and existing evidence. Do not mark this performance issue resolved.

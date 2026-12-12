@@ -23,6 +23,14 @@ RUN set -eu; \
     printf 'Name: dave\nDescription: Discord libdave\nVersion: 1.1.0\nLibs: -L/opt/dave/lib -ldave\nCflags: -I/opt/dave/include/dave\n' >/opt/dave/lib/pkgconfig/dave.pc
 ENV PKG_CONFIG_PATH=/opt/dave/lib/pkgconfig
 ENV LD_LIBRARY_PATH=/opt/dave/lib
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) asset=yt-dlp_linux; sha=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046 ;; \
+      arm64) asset=yt-dlp_linux_aarch64; sha=08f4e51c5b8ed97db1a9ee4b0a30d4865472223f8ebb8684dc343f726e2cac31 ;; \
+      *) exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/$asset" -o /usr/local/bin/yt-dlp; \
+    echo "$sha  /usr/local/bin/yt-dlp" | sha256sum -c -; chmod 755 /usr/local/bin/yt-dlp
 RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke -o /out/sakamoto-go .
 
 FROM debian:trixie-slim AS runtime
@@ -38,6 +46,7 @@ COPY --from=build /opt/dave/lib/libdave.so /usr/local/lib/
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && rm -rf /var/lib/apt/lists/* && ldconfig
 COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=build /out/sakamoto-go /usr/local/bin/
+COPY --from=build /usr/local/bin/yt-dlp /usr/local/bin/
 USER 65534:65534
 
 FROM runtime AS text

@@ -1,0 +1,164 @@
+{
+  "source_sha": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "tracks": [
+    {
+      "input": {
+        "id": "id",
+        "extractor_key": "Youtube",
+        "format_id": "251",
+        "acodec": "opus",
+        "url": "https://stream.test/a",
+        "title": "**title**",
+        "duration": 213
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://www.youtube.com/watch?v=id",
+      "title": "**title**",
+      "duration": "3:33",
+      "copy": true
+    },
+    {
+      "input": {
+        "id": "id",
+        "extractor_key": "Youtube",
+        "format_id": "250",
+        "acodec": "opus",
+        "url": "https://stream.test/a",
+        "duration": 61.9
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://www.youtube.com/watch?v=id",
+      "title": "Unknown Title",
+      "duration": "1:01",
+      "copy": false
+    },
+    {
+      "input": {
+        "webpage_url": "https://page.test/a",
+        "original_url": "https://original.test/a",
+        "url": "https://stream.test/a",
+        "duration": 3601
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://page.test/a",
+      "title": "Unknown Title",
+      "duration": "1:00:01",
+      "copy": false
+    },
+    {
+      "input": {
+        "original_url": "https://original.test/a",
+        "url": "https://stream.test/a",
+        "duration_string": "LIVE"
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://original.test/a",
+      "title": "Unknown Title",
+      "duration": "LIVE",
+      "copy": false
+    },
+    {
+      "input": {
+        "url": "https://stream.test/a",
+        "duration": null
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://requested.test/a",
+      "title": "Unknown Title",
+      "duration": "N/A",
+      "copy": false
+    },
+    {
+      "input": {
+        "url": "https://stream.test/a",
+        "duration": "45"
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://requested.test/a",
+      "title": "Unknown Title",
+      "duration": "N/A",
+      "copy": false
+    },
+    {
+      "input": {
+        "url": "https://stream.test/a",
+        "duration": 0
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://requested.test/a",
+      "title": "Unknown Title",
+      "duration": "0:00",
+      "copy": false
+    },
+    {
+      "input": {
+        "url": "https://stream.test/a",
+        "title": ""
+      },
+      "requested": "https://requested.test/a",
+      "source": "https://requested.test/a",
+      "title": "",
+      "duration": "N/A",
+      "copy": false
+    }
+  ],
+  "markdown": [
+    {
+      "input": "plain",
+      "output": "plain"
+    },
+    {
+      "input": "**song** _title_ `name` ~x~ ||y||",
+      "output": "\\*\\*song\\*\\* \\_title\\_ \\`name\\` \\~x\\~ \\|\\|y\\|\\|"
+    },
+    {
+      "input": "\\song",
+      "output": "\\\\song"
+    },
+    {
+      "input": "> quote",
+      "output": "\\> quote"
+    },
+    {
+      "input": ">>> multi",
+      "output": "\\>>> multi"
+    },
+    {
+      "input": "## heading",
+      "output": "\\## heading"
+    },
+    {
+      "input": "- list",
+      "output": "\\- list"
+    },
+    {
+      "input": "[label](https://example.com)",
+      "output": "\\[label](https://example.com)"
+    },
+    {
+      "input": "https://example.com/a_b",
+      "output": "https://example.com/a_b"
+    },
+    {
+      "input": "line\n>quote",
+      "output": "line\n>quote"
+    },
+    {
+      "input": "a*b_c~d|e`f",
+      "output": "a\\*b\\_c\\~d\\|e\\`f"
+    }
+  ],
+  "replies": {
+    "now_playing": {
+      "content": ":notes: Now playing: **\\*\\*song\\*\\* \\_title\\_** [3:33]",
+      "ephemeral": false,
+      "allowed_mentions": {
+        "parse": []
+      }
+    },
+    "stop": {
+      "content": ":stop_button: Stopped and disconnected.",
+      "ephemeral": false
+    }
+  }
+}
