@@ -19,6 +19,7 @@ import (
 
 	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/godave"
+	"github.com/disgoorg/godave/libdave"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -207,6 +208,37 @@ func TestVoiceRecoveryNeverHidesCryptoOrClosedConnectionErrors(t *testing.T) {
 		if !errors.Is(err, failure) || attempts != 1 {
 			t.Fatalf("error=%v attempts=%d", err, attempts)
 		}
+	}
+}
+
+func TestVoiceEpochChangeBetweenReadyAndEncrypt(t *testing.T) {
+	for _, permanent := range []bool{false, true} {
+		t.Run(fmt.Sprint(permanent), func(t *testing.T) {
+			conn := &testToneConn{ready: true}
+			attempts := 0
+			frame := []byte{0xfc, 0xff}
+			conn.udp.write = func(got []byte) (int, error) {
+				attempts++
+				if !bytes.Equal(got, frame) {
+					t.Fatal("the unencrypted source frame changed during the epoch transition")
+				}
+				if permanent || attempts == 1 {
+					return 0, fmt.Errorf("failed to encrypt packet: %w", libdave.ErrMissingKeyRatchet)
+				}
+				return len(got), nil
+			}
+			err := sendVoiceFrame(t.Context(), conn, frame, func() error {
+				time.Sleep(time.Millisecond)
+				return nil
+			}, 5*time.Millisecond)
+			if permanent {
+				if !errors.Is(err, libdave.ErrMissingKeyRatchet) || !strings.Contains(err.Error(), "timed out") {
+					t.Fatal(err)
+				}
+			} else if err != nil || attempts != 2 {
+				t.Fatalf("error=%v attempts=%d", err, attempts)
+			}
+		})
 	}
 }
 

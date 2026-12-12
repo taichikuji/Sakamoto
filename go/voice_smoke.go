@@ -25,6 +25,7 @@ import (
 	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/godave"
 	"github.com/disgoorg/godave/golibdave"
+	"github.com/disgoorg/godave/libdave"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -389,7 +390,9 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 
 // Keep one frame/player while the existing connection recovers. Each attempt
 // calls the SDK with plaintext Opus again, so its encryption nonce advances;
-// encrypted packets are never replayed. Crypto errors are never retried here.
+// encrypted packets are never replayed. A missing ratchet can occur between
+// Ready and Encrypt during an epoch change; wait for keys without passthrough.
+// All other encryption errors end playback.
 func sendVoiceFrame(ctx context.Context, conn voice.Conn, frame []byte, wait func() error, recoveryTimeout time.Duration) error {
 	var interrupted time.Time
 	var lastError error
@@ -419,13 +422,18 @@ func sendVoiceFrame(ctx context.Context, conn voice.Conn, frame []byte, wait fun
 			}
 			return nil
 		}
-		if !errors.Is(err, syscall.ENETUNREACH) && !errors.Is(err, syscall.EHOSTUNREACH) && !errors.Is(err, syscall.ENETDOWN) && !errors.Is(err, syscall.ETIMEDOUT) {
+		missingRatchet := errors.Is(err, libdave.ErrMissingKeyRatchet)
+		if !missingRatchet && !errors.Is(err, syscall.ENETUNREACH) && !errors.Is(err, syscall.EHOSTUNREACH) && !errors.Is(err, syscall.ENETDOWN) && !errors.Is(err, syscall.ETIMEDOUT) {
 			return fmt.Errorf("write voice audio: %w", err)
 		}
 		lastError = err
 		if interrupted.IsZero() {
 			interrupted = time.Now()
-			slog.Warn("Voice network interrupted; retaining the current frame and player", "recovery_limit", recoveryTimeout)
+			if missingRatchet {
+				slog.Warn("Voice DAVE epoch interrupted; waiting for encryption keys", "recovery_limit", recoveryTimeout)
+			} else {
+				slog.Warn("Voice network interrupted; retaining the current frame and player", "recovery_limit", recoveryTimeout)
+			}
 		}
 	}
 }

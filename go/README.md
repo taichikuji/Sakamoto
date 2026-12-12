@@ -91,8 +91,28 @@ but does not pass recovery. Record the actual result in `MIGRATION-NOTES.md`.
 Latest live result: sustained encrypted audio, duplicate rejection and explicit
 stop cleanup passed; network interruption ended playback instead of recovering.
 A bounded transient-network retry candidate now passes offline native tests,
-but has not passed the real interruption test. An earlier key-ratchet failure
-is also unresolved. The voice gate stays open.
+including a typed missing-key-ratchet wait during epoch transitions, but has not
+passed the real interruption test. An earlier key-ratchet failure is unresolved
+live. The voice gate stays open.
+
+An optional `TestLiveLocalTrack` integration probe is available with both native
+tags. It is skipped unless `SAKAMOTO_GO_LIVE_VOICE=1` is set. Run it in the native
+container with `/run/secrets/dev_token` and `/test-audio.wav` mounted read-only,
+and `SAKAMOTO_GO_LIVE_VOICE_CHANNEL` set to the regular test voice channel ID:
+
+```sh
+CGO_ENABLED=1 go test -race -tags voicesmoke,daveprobe \
+  -run '^TestLiveLocalTrack$' -v -timeout 7m
+```
+
+Stop the other development instance first. The probe is restricted to guild
+`1356701592157556987`; it registers no commands or changes to application data.
+It waits for a human listener, sends 120 seconds of the mounted music using real
+DAVE, then cancels and checks connection removal. Interrupt only its test
+container network after 70 seconds, restore it at the same IP, and record both
+the observed interruption and the listener's report. Transport success alone
+does not pass the audible recovery gate. The production-style slash harness
+above remains available for interaction, duplicate and explicit-stop checks.
 
 Inherited radio code remains behind the build tag for later review; this
 launcher does not register or handle it. Startup removes stale experiment commands
