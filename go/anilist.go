@@ -143,6 +143,24 @@ func runAniList(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 	if e.DeferCreateMessage(false, rest.WithCtx(work)) != nil {
 		return
 	}
+	post := func(message discord.MessageCreate) error {
+		// A failed lookup may have exhausted its deadline. Finish the original
+		// response with a fresh bounded context owned by the bot lifecycle.
+		reply, stop := context.WithTimeout(ctx, 3*time.Second)
+		defer stop()
+		update := discord.MessageUpdate{AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}
+		if message.Content != "" {
+			update.Content = &message.Content
+		}
+		if len(message.Embeds) != 0 {
+			update.Embeds = &message.Embeds
+		}
+		if len(message.Components) != 0 {
+			update.Components = &message.Components
+		}
+		_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), update, rest.WithCtx(reply))
+		return err
+	}
 	var results []aniResult
 	var cached bool
 	var err error
@@ -168,28 +186,10 @@ func runAniList(ctx context.Context, e *events.ApplicationCommandInteractionCrea
 				text = fmt.Sprintf(":mag: No %s found for `%s`.", sub, query)
 			}
 		}
-		// Resolve the defer before a private followup: Discord otherwise ignores
-		// its ephemeral flag. Only the empty loading placeholder is deleted;
-		// successful results never depend on a deleted interaction message.
-		placeholder := "\u200b"
-		if _, err = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &placeholder}, rest.WithCtx(work)); err != nil {
-			return
-		}
-		defer func() {
-			cleanup, stop := context.WithTimeout(ctx, 3*time.Second)
-			defer stop()
-			_ = e.Client().Rest.DeleteInteractionResponse(e.ApplicationID(), e.Token(), rest.WithCtx(cleanup))
-		}()
-		_, _ = e.Client().Rest.CreateFollowupMessage(e.ApplicationID(), e.Token(), discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
+		// Preserve Python's actual public response, following the user's
+		// delegated decision, instead of its ineffective ephemeral flag.
+		_ = post(discord.MessageCreate{Content: text})
 		return
-	}
-	post := func(message discord.MessageCreate) error {
-		update := discord.MessageUpdate{Embeds: &message.Embeds, AllowedMentions: message.AllowedMentions}
-		if len(message.Components) != 0 {
-			update.Components = &message.Components
-		}
-		_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), update, rest.WithCtx(work))
-		return err
 	}
 	outcome.finish(pager.show(ctx, e, aniPages(results, kind, cached, sub == "top"), 5*time.Minute, aniOwnerError, post, nil) == nil)
 }

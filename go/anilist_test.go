@@ -119,15 +119,15 @@ func TestAniListThroughCommandEntryPoint(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			if count <= 0 {
-				if strings.Join(methods, ",") != "PATCH,POST,DELETE" || len(messages) != 1 || messages[0].Flags != discord.MessageFlagEphemeral {
-					t.Fatal("failure did not resolve loading, send privately and clean up", methods)
+				if strings.Join(methods, ",") != "PATCH" || len(messages) != 0 || len(updates) != 1 {
+					t.Fatal("failure did not retain the original public interaction", methods)
 				}
 				want := ":x: AniList API is rate limiting requests. Please try again later."
 				if count == 0 {
 					want = ":mag: No anime found for `Naruto`."
 				}
-				if messages[0].Content != want || updates[0].Content == nil || *updates[0].Content != "\u200b" {
-					t.Fatal("failure text or defer resolution changed")
+				if updates[0].Content == nil || *updates[0].Content != want || updates[0].AllowedMentions == nil || len(updates[0].AllowedMentions.Parse) != 0 {
+					t.Fatal("failure text or safe mentions changed")
 				}
 				return
 			}
