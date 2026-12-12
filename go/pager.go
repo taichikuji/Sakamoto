@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -147,17 +146,8 @@ func (p *messagePager) listener() bot.ConfigOpt {
 }
 
 func (v *pageView) turn(e *events.ComponentInteractionCreate, key string, step int) error {
-	started := time.Now()
 	v.mu.Lock()
-	locked := time.Now()
-	defer func() {
-		response := time.Since(locked)
-		v.mu.Unlock()
-		// Only timings and the command family: no user, token or search data.
-		slog.Info("Page button response timing", "command", strings.SplitN(key, ":", 2)[0],
-			"queue", locked.Sub(started).Round(time.Microsecond),
-			"response", response.Round(time.Microsecond))
-	}()
+	defer v.mu.Unlock()
 	if e.User().ID != v.owner {
 		return e.CreateMessage(discord.MessageCreate{Content: v.ownerError(), Flags: discord.MessageFlagEphemeral})
 	}

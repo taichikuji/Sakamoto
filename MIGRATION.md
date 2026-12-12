@@ -36,7 +36,7 @@ Validation is tracked separately: **T** = automated tests, **D** = actual Discor
 
 Every unchecked item is unaccepted; inherited experiments do not count as migrated.
 
-- [ ] Button responsiveness: user reports slower Go paging than Python. Local page/payload cost measured below 0.2 ms even with race instrumentation; end-to-end cause unproven. Normal ARM64 build and temporary queue/response timing logs prepared for real click samples; perceived responsiveness remains U.
+- [ ] Button responsiveness: Python still feels faster to the user on the normal Go build. Five real response calls measured 411–717 ms, with 0–1 µs page-lock waits; cause unproven. Deferred by the user in favor of music/radio; temporary timing logs removed.
 
 Pending reasons: the basic voice prerequisite now passes; provider playback, queue/search/skip and radio still require implementation and their own real checks. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration retain their T/D/U status; none is discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 

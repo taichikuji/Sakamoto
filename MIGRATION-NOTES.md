@@ -1,5 +1,7 @@
 # Migration notes
 
+- Responsiveness investigation deferred at the user's request; music and Radio Garden take priority. Five real AniList button samples measured response calls of 459.632/716.637/513.340/411.073/514.302 ms, with 0–1 µs page-lock waits. The user still finds Python faster without race instrumentation; the cause remains unproven. Removed the temporary timing logs; retain the normal build and existing evidence. Do not mark this performance issue resolved.
+
 ## Button responsiveness investigation — 2026-12-12
 
 - The user reports Python's page buttons feel faster than Yui's. Both implementations change an already-loaded result set without contacting AniList; Go's embeds are prepared before the click. The active development executable was still built with `-race` for concurrency checks, so it was unsuitable for a performance comparison.
