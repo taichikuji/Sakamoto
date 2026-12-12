@@ -1,5 +1,12 @@
 # Migration notes
 
+## Human listening and recovery — 2026-12-12
+
+- The user's captures verify `/info` publicly renders `Sakamoto`, all five source fields and `Linux · aarch64`, with truthful `Go 1.27.5`. Help's public overview and disabled expired buttons are visible; navigation/private details/analytics were not explicitly confirmed. AniList autocomplete works, but successful replies display a broken deleted-original reference. That is a Go regression, not an accepted experience difference.
+- First local-track attempt negotiated real DAVE at 15:41:59, resumed after a 663 ms readiness interruption, then closed at 15:42:30 with voice code 4014 / closed UDP. Its cause is unconfirmed; do not describe it as an automatically recovered forced disconnect.
+- The next attempt negotiated protocol 1 at 15:42:45; golibdave encrypted 432-byte Opus frames into 444 bytes. It sent 3000 frames at 60.001 seconds. After confirming the player's progress, disconnected only the labelled test container from its sole Compose network at 15:44:43.979 and restored the original IP at 15:44:52.082 using protected cleanup. The same sender retained its frame and resumed after 8.081 seconds with `active_players=1`; it reached 8000 frames at 2m48.085. The user explicitly confirmed hearing the piano again without another start command. No manual restart/rejoin was used for this network recovery.
+- Playback cancelled at 15:45:35 with `connection_removed=true` and zero active players; the remote voice UDP socket vanished, and process inspection showed only `sakamoto-go`, without FFmpeg. This is connection/process cleanup evidence; confirmation of the user's explicit stop and duplicate rejection on this build is pending. The 210-second harness deadline had not elapsed. The bot stayed online. Raw log `/tmp/sakamoto-voice-check/bot-run.log` SHA256 at that point: `edbf53147728a353e76ceeed659b9c11bd9904ef8d1f4611b0a71d4df89a68aa`.
+
 ## Audio reliability check — 2026-12-12
 
 - The opt-in `TestLiveLocalTrack` contacted real Discord on ARM64 using only the development secret and test voice channel. DAVE protocol 1 negotiated, but the empty channel never established the encryption epoch: zero frames, `wait for DAVE encryption: context deadline exceeded`. No network interruption was attempted. This failed probe also exposed a real race in DisGo v0.20.0's gateway heartbeat cancellation during shutdown; the raw log is `/tmp/sakamoto-voice-check/recovery-run.log`.
