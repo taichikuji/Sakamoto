@@ -1,5 +1,7 @@
 # Migration notes
 
+- A failed `/play` defer now releases its unstarted reservation without joining voice or invoking yt-dlp. The last pending request cancels an unactivated run; another pending requester can still activate and reuse it. Entry-point regression proves no source work/connection and a successful next request. Full default/native tests, vet and race checks pass. This is normal process/request ownership, not a module reload mechanism.
+
 ## Playlists and partial availability — 2026-12-13
 
 - Read pinned playlist construction/admission and the existing Python channel-change/overlap tests before porting. URL playlists now enter the shared session atomically, retaining only usable canonical sources, up to the original 50-entry allowance. Streams are resolved when each entry starts; current/waiting count and exact normal start/queued/full/unplayable replies match source-generated fixtures. Caller channel changes take precedence over a simultaneous extraction failure, as in Python.

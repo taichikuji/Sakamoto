@@ -130,10 +130,10 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 		err := e.DeferCreateMessage(false, rest.WithCtx(ack))
 		cancel()
-		run.activate()
 		if err != nil {
 			return
 		}
+		run.activate()
 		query := strings.TrimSpace(data.String("query"))
 		info, err := m.sources.resolve(run.ctx, query)
 		select {
@@ -220,7 +220,6 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
 		}
 	}) {
-		run.activate()
 		run.finishRequest()
 		outcome.finish(false)
 	}

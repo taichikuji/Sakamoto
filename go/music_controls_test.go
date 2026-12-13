@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -345,5 +346,35 @@ func TestMusicControlExpiryDisablesOnlyItsCard(t *testing.T) {
 	encoded, _ := json.Marshal(*last.data.Components)
 	if strings.Count(string(encoded), `"disabled":true`) != 4 {
 		t.Fatalf("expiry left buttons active: %s", encoded)
+	}
+}
+
+func TestFailedPlayAcknowledgementDoesNotJoinOrBlockNextRequest(t *testing.T) {
+	m, client, api, opens := musicControlFixture(t)
+	e := musicCommandEvent(t, client, "play", "failed-ack", func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error {
+		return errors.New("interaction acknowledgement failed")
+	})
+	handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
+	deadline := time.Now().Add(time.Second)
+	for m.currentRun() != nil && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.currentRun() != nil || opens.Load() != 0 {
+		t.Fatal("failed acknowledgement joined or retained a session")
+	}
+	m.sources.mu.Lock()
+	lookups := len(m.sources.lookups)
+	cached := len(m.sources.cache)
+	m.sources.mu.Unlock()
+	if lookups != 0 || cached != 0 {
+		t.Fatal("failed acknowledgement started source work")
+	}
+	next := musicCommandEvent(t, client, "play", "next", func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error {
+		return nil
+	})
+	handleMusic(t.Context(), next, 42, next.SlashCommandInteractionData(), m)
+	expectMusicReply(t, api, ":notes: Now playing: **Track** [1:00]")
+	if opens.Load() != 1 {
+		t.Fatal("replacement request created a duplicate connection")
 	}
 }

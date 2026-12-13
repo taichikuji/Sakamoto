@@ -118,7 +118,16 @@ func (r *musicRun) signal() {
 func (r *musicRun) finishRequest() {
 	r.mu.Lock()
 	r.pending--
+	unstarted := false
+	select {
+	case <-r.start:
+	default:
+		unstarted = r.pending == 0 && r.current == nil && len(r.queue) == 0
+	}
 	r.mu.Unlock()
+	if unstarted {
+		r.owner.slot.stopIfCurrent(r.channel, r.done)
+	}
 	r.signal()
 	r.jobs.Done()
 }
