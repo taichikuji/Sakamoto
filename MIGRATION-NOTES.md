@@ -1,5 +1,11 @@
 # Migration notes
 
+## Shared queue worker — 2026-12-13
+
+- Reused the existing DAVE readiness, paced sender and frame-recovery implementation; separated connection opening from per-track sending so a queue can keep one connection. A run owns its current track, queue, pending requests, pause signal, track cancellation and final cleanup. The local harness and music still share the admission slot. Controls operate on the captured run, so a cancelled old run cannot affect its replacement.
+- Source-derived state rules: 50 waiting entries, atomic admission after concurrent lookups, no idle disconnect while a request is pending, multi-skip removes `amount - 1` waiting entries and interrupts current playback, and queued refresh updates stream URL and Opus eligibility together. Pause blocks on a cancellation-aware signal rather than polling. Read timeouts now bound actual stalled reads, allowing deliberate pause and the existing bounded DAVE/network recovery.
+- Native race tests play two actual FFmpeg tracks through a stand-in voice connection and verify one open/close, refresh of an initially incorrect copy flag, empty-session cleanup, pending-request retention, concurrent 100-request capacity, skip bounds, shuffle preservation and paused/stale cancellation. This is shared-engine evidence only; slash/control wiring and real Discord queue behavior remain pending. A short fixture is used only for regression, not to re-pass the real DAVE gate or claim audible provider acceptance.
+
 ## Queue presentation contract — 2026-12-13
 
 - Immediately read pinned queue/skip callbacks, all four `MusicControls` callbacks and their Python tests. Captured six complete queue embeds (empty/current/queued/paused/skipped/queued-only), both registrations, all button labels/styles/order and sixteen title-escaping cases from the original module. Queue access is public without a voice requirement; playback controls require the same voice channel. Skip defaults to one, has minimum one, and cannot exceed current plus queued tracks. Controls expire after ten minutes of inactivity.

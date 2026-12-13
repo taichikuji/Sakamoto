@@ -19,7 +19,17 @@ func playAudioURL(ctx context.Context, client *http.Client, streamURL string, co
 	return playResolvedAudioURL(ctx, client, streamURL, false, connection, channel, started)
 }
 
-func playResolvedAudioURL(ctx context.Context, client *http.Client, streamURL string, copyOpus bool, connection func() (voice.Conn, error), channel snowflake.ID, started func()) (playErr error) {
+func playResolvedAudioURL(ctx context.Context, client *http.Client, streamURL string, copyOpus bool, connection func() (voice.Conn, error), channel snowflake.ID, started func()) error {
+	return streamAudioFrames(ctx, client, streamURL, copyOpus, func(play context.Context, next func() ([]byte, error)) error {
+		conn, err := connection()
+		if err != nil {
+			return err
+		}
+		return playVoiceFrames(play, conn, channel, next, started)
+	})
+}
+
+func streamAudioFrames(ctx context.Context, client *http.Client, streamURL string, copyOpus bool, consume func(context.Context, func() ([]byte, error)) error) (playErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Limit both startup and an ongoing stall without putting a short total
@@ -82,21 +92,20 @@ func playResolvedAudioURL(ctx context.Context, client *http.Client, streamURL st
 		}
 		return err
 	}
-	watchdog.Reset(25 * time.Second) // Let Discord complete its voice/DAVE handshake.
-	conn, err := connection()
-	if err != nil {
-		return err
-	}
-	return playVoiceFrames(ctx, conn, channel, func() ([]byte, error) {
+	watchdog.Stop()
+	return consume(ctx, func() ([]byte, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		watchdog.Reset(15 * time.Second)
 		if first != nil {
 			frame := first
 			first = nil
 			return frame, nil
 		}
-		return frames.next()
-	}, started)
+		// Bound a stalled read, not a deliberate pause or DAVE recovery.
+		watchdog.Reset(15 * time.Second)
+		frame, err := frames.next()
+		watchdog.Stop()
+		return frame, err
+	})
 }

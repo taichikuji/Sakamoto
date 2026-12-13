@@ -336,10 +336,36 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 		defer cancel()
 		conn.Close(leave)
 	}()
+	if err := openVoiceFrames(ctx, conn, channel); err != nil {
+		return err
+	}
+	return sendVoiceFrames(ctx, conn, next, started, nil)
+}
+
+func openVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID) error {
 	join, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := conn.Open(join, channel, false, true); err != nil {
 		return fmt.Errorf("join voice: %w", err)
+	}
+	ticks := time.NewTicker(20 * time.Millisecond)
+	defer ticks.Stop()
+	for !conn.DAVE().Ready() {
+		select {
+		case <-join.Done():
+			return fmt.Errorf("wait for DAVE encryption: %w", join.Err())
+		case <-ticks.C:
+		}
+	}
+	return nil
+}
+
+func sendVoiceFrames(ctx context.Context, conn voice.Conn, next func() ([]byte, error), started func(), beforeFrame func(context.Context) error) error {
+	speaking, cancel := context.WithTimeout(ctx, 3*time.Second)
+	err := conn.SetSpeaking(speaking, voice.SpeakingFlagMicrophone)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("start speaking: %w", err)
 	}
 	ticks := time.NewTicker(20 * time.Millisecond)
 	defer ticks.Stop()
@@ -351,18 +377,6 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 			return nil
 		}
 	}
-	for !conn.DAVE().Ready() {
-		select {
-		case <-join.Done():
-			return fmt.Errorf("wait for DAVE encryption: %w", join.Err())
-		case <-ticks.C:
-		}
-	}
-	if err := conn.SetSpeaking(join, voice.SpeakingFlagMicrophone); err != nil {
-		return fmt.Errorf("start speaking: %w", err)
-	}
-	cancel()
-	ticks.Reset(20 * time.Millisecond)
 	playbackStarted := time.Now()
 	sent := 0
 	send := func(frame []byte) error {
@@ -376,6 +390,11 @@ func playVoiceFrames(ctx context.Context, conn voice.Conn, channel snowflake.ID,
 		return nil
 	}
 	for {
+		if beforeFrame != nil {
+			if err := beforeFrame(ctx); err != nil {
+				return err
+			}
+		}
 		frame, err := next()
 		if errors.Is(err, io.EOF) {
 			break
