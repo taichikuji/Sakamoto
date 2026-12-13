@@ -43,7 +43,7 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 - [ ] **Refactor deployment verification:** review build tags so real Discord Voice, DAVE and FFmpeg remain in the final voice image; exclude test samples/files and diagnostic commands. Update affected Docker/Compose/CI/script paths, run `go test ./...`, `go vet ./...` and applicable `go test -race ./...`, build the real Linux ARM64 voice image and verify dev-config startup. Add any remaining Discord cases here with preparation/commands/expected results; continue independent work without waiting. Report the resulting tree, checks and live gaps separately from the functional migration.
 - [ ] Button responsiveness: Python still feels faster to the user on the normal Go build. Five real response calls measured 411–717 ms, with 0–1 µs page-lock waits; cause unproven. Deferred by the user in favor of music/radio; temporary timing logs removed.
 
-Pending reasons: the basic voice prerequisite now passes; URLs/search/autocomplete pass provider checks but await actual Discord commands/listening. Queue/skip/controls pass native interaction tests but still need Discord checks. Playlists, Stage, source reconnection and radio remain implementation/acceptance gaps. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and hot administration retain their T/D/U status; none is discarded. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
+Pending reasons: the basic voice prerequisite now passes; URLs/search/autocomplete pass provider checks but await actual Discord commands/listening. Queue/skip/controls pass native interaction tests but still need Discord checks. Playlists, Stage, source reconnection and radio remain implementation/acceptance gaps. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and retained owner operations keep their T/D/U status. Hot-code loading is the explicitly approved exception below. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
 ### Pending real Discord cases — consolidate after music is ready
 
@@ -70,8 +70,10 @@ Remaining command-specific D/U gaps stay in the table above and inventory below.
 - [x] **Base:** development login; guild-only registration; `/sakamoto-go` replies privately; clean shutdown in Linux ARM64. Accepted 2026-12-10: real Discord reply confirmed by the user and API-success log; SIGTERM and Ctrl-C exited 0; restart reconnected.
 - [x] `/info` final equivalence on Linux ARM64: pinned embed/registration comparison plus user's 2026-12-12 public capture confirm original title, five fields, color/project and native OS/machine labels. Runtime truthfully reports Go 1.27.5.
 - [ ] `/help`: implemented from registered metadata; 5 commands/page, owner-only Previous/Next, 180-second button expiry, private details/errors and autocomplete. T pass; D/U pending.
-- [ ] Core operations: owner-only `/load`, `/unload`, `/reload`, `/shutdown`, `/sync`; preserve operational purpose with Go-appropriate implementation.
-- [ ] Core detail: `/shutdown` cancels the lifecycle after private acknowledgement. `/sync` registers only in the selected test guild; startup/slash/mention sync remove inherited globals only for the confirmed dev app/guild. Repeated/reappearing globals and failed cleanup are tested. User confirmed the private sync response. Load/unload/reload remains separate.
+- [x] **Approved design exception (2026-12-13):** do not port `/load`, `/unload` or `/reload` as hot-code operations. They are intentional differences, not three pending commands. Go code stays compiled into maintainable packages; code changes require a new image and container restart. No plugin loader and no misleading `/reload`. This supersedes the earlier hot-replacement requirement in historical notes and the original Python preference in `CONTEXT.md`; Python itself is unchanged.
+- [ ] Core operations retained: owner-only `/shutdown` and `/sync`, with their original visible behavior and normal process lifecycle.
+- [ ] After base/music stability, review operational need for a narrowly scoped module switch only if concrete. A music switch, if justified, must reject new starts, cancel pending loads, empty its queue and close voice/audio processes without affecting unrelated commands. No switch implementation or generic framework is authorized by this checklist item.
+- [ ] Core detail: `/shutdown` cancels the lifecycle after private acknowledgement. `/sync` registers only in the selected test guild; startup/slash/mention sync remove inherited globals only for the confirmed dev app/guild. Repeated/reappearing globals and failed cleanup are tested. User confirmed the private sync response. Hot-code commands follow the approved exception above.
 - [ ] `/analytics`: owner-only private report, actual aggregate outcomes, UTC retention (90 days), default 30/range 1–90, no user/guild IDs. T pass including restart/race; D/U pending.
 - [ ] Social redirects: all baseline hosts/prefixes and Python Unicode whitespace semantics implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] Temporary Lobbies: generator configuration, voice-state creation/empty/ghost cleanup and persistent owned controls are implemented and T pass. Real Discord room/button/modal/restart checks and documented source-bug differences remain pending; not production accepted.
@@ -102,9 +104,9 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; local voice prerequisite passed. |
 | `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private outcomes and creation/control payloads pass; event/component/modal/restart/race simulations pass. Real Discord room/UI/restart pending. |
 | `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Four complete pinned-Python embeds (including inline flags and prefix-name sorting), guild-only registration and persistence/race tests; real owner UI pending. |
-| `core.loader` | `/load` | `extension: str` | Source registration/private outcomes captured; Go hot-code loading design pending. |
-| `core.loader` | `/unload` | `extension: str` | Source registration/private outcomes captured; Go lifecycle implementation pending. |
-| `core.loader` | `/reload` | `extension: str` | Source registration/private outcomes captured; replacing compiled code without restarting remains unresolved. |
+| `core.loader` | `/load` | `extension: str` | Approved intentional exception: no runtime code loading; rebuild image and restart. Original source fixture retained for history, not an implementation target. |
+| `core.loader` | `/unload` | `extension: str` | Approved intentional exception: no code unloading. Preserve resource cancellation on process shutdown; review a specific operational switch only if needed. |
+| `core.loader` | `/reload` | `extension: str` | Approved intentional exception: no hot-code replacement and no equivalent slash promise; new image plus restart replaces code. |
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
 | `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild-only API tests pass; real commands and production global scope pending. |
 | `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
@@ -159,28 +161,32 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | `extensions.audio.music` | `MusicCog._expire_sources` | `get_running_loop().call_later(delay, self._expire_sources)` |
 | `extensions.moderation.votekick` | `ModerationCog._schedule_unban` | `create_task(self.unban_after_delay(channel_id, member_id, expires_at, previous_connect))` |
 
-| Module | Resource/view lifecycle hook |
-| --- | --- |
-| `extensions.audio.music` | `MusicControls.on_timeout` |
-| `extensions.audio.music` | `MusicCog.interaction_check` |
-| `extensions.audio.music` | `MusicCog.cog_unload` |
-| `extensions.community.lobby` | `VoiceControlView.interaction_check` |
-| `extensions.community.lobby` | `LobbyCog.cog_unload` |
-| `extensions.community.lobby` | `LobbyCog.cog_load` |
-| `extensions.core.analytics` | `AnalyticsCog.cog_load` |
-| `extensions.core.analytics` | `AnalyticsCog.cog_unload` |
-| `extensions.general.help` | `HelpPages.interaction_check` |
-| `extensions.general.help` | `HelpPages.on_timeout` |
-| `extensions.integrations.anilist` | `AniListPagination.interaction_check` |
-| `extensions.integrations.anilist` | `AniListPagination.on_timeout` |
-| `extensions.integrations.steam` | `SteamCog.cog_load` |
-| `extensions.moderation.honeypot` | `HoneypotCog.cog_load` |
-| `extensions.moderation.votekick` | `VotekickView.interaction_check` |
-| `extensions.moderation.votekick` | `VotekickView.on_timeout` |
-| `extensions.moderation.votekick` | `ModerationCog.cog_load` |
-| `extensions.moderation.votekick` | `ModerationCog.cog_unload` |
-| `main` | `SakamotoCommandTree.interaction_check` |
+Lifecycle review (2026-12-13): Go commands/listeners are assembled once in `main.go`/`configure*`; `/sync` reconciles Discord registrations only. No loader/plugin implementation or hot-replacement work was found in the complete Go tree or current playlist work. The old assumption existed in the checklist/historical notes and is superseded above. This review classifies lifecycle purpose; it does not accept unverified shutdown or Discord behavior.
+
+| Python hook | Real behavior to retain in Go | Reload-only mechanism excluded |
+| --- | --- | --- |
+| `main.setup_hook`, extension `setup(bot)` | Shared HTTP lifetime, optional-integration failure isolation, fixed startup command/listener wiring | Scanning/importing/replacing Python modules and adding/removing cogs at runtime |
+| `main.close` | Cancel owned work, close HTTP/voice/processes/client and shared DB at process shutdown | Re-running extension setup to replace code |
+| `MusicControls.on_timeout` | Disable that queue card's buttons after inactivity; cancel its timer on shutdown | None; this is user-visible behavior |
+| `MusicCog.interaction_check` | Guild/input admission and response visibility | No cog or dynamic dispatcher required |
+| `MusicCog.cog_unload` | Cancel/wait extraction, prevent cache refill and stop expiry work at shutdown (`musicSources.close`); normal audio cleanup remains mandatory | An unloadable Python cache owner; no reload operation is needed |
+| `VoiceControlView.interaction_check` | Lobby owner/voice/permission checks | None |
+| `LobbyCog.cog_load` | Initialize/load generator and active-room state; reconcile on readiness | Replacing a cog instance while live |
+| `LobbyCog.cog_unload` | Retire owned views/work on shutdown (`lobbyRuntime.close`) | Unregistering/reloading extension code |
+| `AnalyticsCog.cog_load` | Initialize SQLite, apply retention, schedule UTC daily maintenance | Per-reload database initialization |
+| `AnalyticsCog.cog_unload` | Stop retention work and close DB in the normal process lifecycle | An unload/reload command |
+| `HelpPages.interaction_check`, `AniListPagination.interaction_check` | Preserve owner/permission checks and private refusals | None |
+| `HelpPages.on_timeout`, `AniListPagination.on_timeout` | Disable only the expired card and release its timer/state | None |
+| `SteamCog.cog_load` | Initialize Steam link storage if the optional integration is configured; failure stays isolated | Dynamic extension loading |
+| `HoneypotCog.cog_load` | Initialize/load persisted honeypot settings at startup | Reload-driven cache replacement |
+| `VotekickView.interaction_check` | Enforce actual channel/participant/target eligibility | None |
+| `VotekickView.on_timeout` | Finish/disable the original vote once; preserve cleanup obligations | None |
+| `ModerationCog.cog_load` | Restore persisted Temporary Rejoin Bans and schedule/retry required cleanup after readiness | Recreating/reloading a cog |
+| `ModerationCog.cog_unload` | Cancel/wait timers and workers on shutdown while retaining persisted cleanup intent | Hot code unloading |
+| `SakamotoCommandTree.interaction_check` | Guild/permission gates and visible errors | No replaceable command tree required |
+
+- [x] Reviewed registration, listeners, background jobs, caches, connections and startup/shutdown hooks for hot-reload assumptions. No Go code change is needed for this design decision; continue base/music. Future packages are wired once at startup and release owned resources at shutdown. Changing configuration or an optional future feature switch is not code reload.
 
 Startup presence: the original listening activity `Use /help to view all commands!` is now configured at login/re-identification; Go tests/vet/race pass, Discord profile rendering remains U.
 
-Startup obligations in `main.py`: independent extension loading, shared HTTP-session lifetime, guild-only interaction gate, private unhandled errors and ready presence. Audio completion callbacks and empty-channel cleanup, generator-channel creation, interactive controls, cache expiry and restart-safe Temporary Rejoin Bans are features even without slash commands. The full inventory stays in scope; read implementation/tests only as each slice starts.
+Startup obligations from `main.py`: isolate optional feature initialization failures, preserve shared HTTP-session lifetime, guild-only interaction gate, private unhandled errors and ready presence. Dynamic Python extension discovery/reloading is excluded by the approved design decision. Audio completion callbacks and empty-channel cleanup, generator-channel creation, interactive controls, cache expiry and restart-safe Temporary Rejoin Bans are features even without slash commands. The inventory stays in scope except the approved hot-code-command exception; read implementation/tests only as each slice starts.
