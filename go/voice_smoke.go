@@ -129,6 +129,7 @@ var testTone []byte
 
 func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
 	var session voiceTestSession
+	sources := newMusicSources(ctx, "yt-dlp")
 	listen := func(e *events.ApplicationCommandInteractionCreate) {
 		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
@@ -136,7 +137,7 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			return
 		}
 		if data.CommandName() == "play" || data.CommandName() == "stop" {
-			handleMusic(ctx, e, guildID, data, &session)
+			handleMusic(ctx, e, guildID, data, &session, sources)
 			return
 		}
 		switch data.CommandName() {
@@ -232,7 +233,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			})),
 		),
 		bot.WithEventListenerFunc(listen),
-	}, session.wait
+		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
+			handleMusicVoiceState(ctx, e, testGuild(), &session)
+		}),
+	}, func() { sources.close(); session.wait() }
 }
 
 func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCreate, content string) {

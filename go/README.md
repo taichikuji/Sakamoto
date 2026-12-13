@@ -118,9 +118,15 @@ the observed interruption and the listener's report. Transport success alone
 does not pass the audible recovery gate. The production-style slash harness
 above remains available for interaction, duplicate and explicit-stop checks.
 
-Inherited radio code remains behind the build tag for later review; this
-launcher does not register or handle it. Startup removes stale experiment commands
-from this development app in the selected guild.
+The native target also exposes the `/play query:<URL>` and `/stop` migration
+candidate. It resolves real provider metadata with pinned yt-dlp, copies only
+confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
+are still a preview without search, queue, playlists or Stage support; real
+provider slash-command/listening acceptance is pending. The default text target
+has no extractor or native audio dependency. Inherited radio code remains behind
+the build tag for later review; this launcher does not register or handle it.
+Startup removes stale experiment commands from this development app in the
+selected guild.
 
 ## Native builds and offline checks
 
@@ -142,3 +148,15 @@ The tests run without credentials or network calls to Discord. Install FFmpeg
 with libopus to exercise the WAV conversion tests. The tests check
 native DAVE session setup, audio frames, cleanup and repeated playback against
 local stand-ins. They do not prove live Discord playback.
+
+For an explicit real extractor/HTTP/FFmpeg check (no Discord credentials), install
+the pinned yt-dlp executable used by the native Docker target and run:
+
+```sh
+SAKAMOTO_CHECK_MUSIC_URL='https://www.youtube.com/watch?v=dQw4w9WgXcQ' \
+  CGO_ENABLED=1 go test -tags voicesmoke,daveprobe \
+  -run '^TestMusicLiveURLPipeline$' -v -timeout 2m
+```
+
+This checks at least 60 seconds of actual provider audio using a stand-in voice
+transport; it never replaces Discord/listening checks in `MIGRATION.md`.

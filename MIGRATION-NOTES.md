@@ -1,5 +1,11 @@
 # Migration notes
 
+## URL command wiring — 2026-12-13
+
+- `/play query:<URL>` now uses extracted title/duration and confirmed copy eligibility instead of a filename placeholder. Ordinary guild members may request it; preflight rejections are private, successful announcements public with mentions suppressed. Source/channel/start failures after the public defer update that same response, preserving actual Python visibility and avoiding the deleted-message regression already resolved in AniList. A playback failure after audio starts is logged as in Python, without replacing the announcement with new wording.
+- Stop during lookup now resolves the pending reply and awaits the final extractor before releasing the session; no late join can follow. Empty-channel departure cancels owned audio. Fresh cache state and session identity prevent a delayed leave/stop from cancelling a replacement; other bots still count as members like Python. Original stop text and now-playing output match captured Python callbacks; HTTP interaction-entry tests exercise resolution failures, channel changes and cancellation, not real Discord.
+- The URL candidate still explicitly says preview: second requests cannot enqueue, search/autocomplete/playlists and Stage are not yet implemented. Connection starts after source readiness rather than Python's concurrent join/lookup; connection-error wording still lacks Python's original detail. These are open parity gaps, not accepted alternatives. The local voice prerequisite is already accepted, but provider-command Discord/listening and resource evidence remain open. The next batch is documented in `MIGRATION.md`; the user now requests autonomous progress with pending checks consolidated after music is ready.
+
 ## Provider streams — 2026-12-13
 
 - Reused the existing HTTP → FFmpeg → paced Opus sender. Only confirmed YouTube 251/Opus uses copy; other formats still transcode into 20 ms frames. FFmpeg receives bytes, never a network URL. Natural EOF now checks the encoder exit code; cancellation closes HTTP, terminates/waits FFmpeg and closes voice. A real encoder-error regression verifies a failed process cannot look like successful completion.
