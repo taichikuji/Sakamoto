@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"syscall"
 	"time"
 
 	"github.com/disgoorg/disgo/voice"
@@ -37,19 +39,11 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 	watchdog := time.AfterFunc(20*time.Second, cancel)
 	defer watchdog.Stop()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
+	source, err := openAudioSource(ctx, client, streamURL)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "Sakamoto (+https://github.com/taichikuji/Sakamoto)")
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("audio stream returned HTTP %d", res.StatusCode)
-	}
+	defer source.Close()
 
 	// FFmpeg decodes audio bytes only; it never receives a network URL.
 	args := []string{"-nostdin", "-v", "error",
@@ -61,7 +55,11 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 	}
 	args = append(args, "-page_duration", "100000", "-f", "ogg", "pipe:1")
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	cmd.Stdin = res.Body
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/tmp", "LANG=C.UTF-8"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+	cmd.Stdin = source
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -73,14 +71,14 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 		// At natural EOF the encoder must also have exited successfully. Do not
 		// turn a failed FFmpeg process into an apparently completed track.
 		if playErr == nil {
-			res.Body.Close()
+			source.Close()
 			if err := cmd.Wait(); err != nil {
 				playErr = fmt.Errorf("audio process failed: %w", err)
 			}
 			return
 		}
 		cancel()
-		res.Body.Close()
+		source.Close()
 		cmd.Wait()
 	}()
 

@@ -64,7 +64,8 @@ inherited development globals from leaving duplicate commands in the picker.
 
 Use Connect and Speak in a regular test voice channel. Selecting a local audio
 file enables the native voice Docker target, `/sakamoto-go-voice`, and
-`/sakamoto-go-voice-stop`. This test does not enable radio, queues or providers.
+`/sakamoto-go-voice-stop`. The local-track harness itself does not validate radio, queues or providers;
+the same native development target also includes their candidate commands.
 
 To test a regular WAV instead, stop that container and start it with:
 
@@ -123,7 +124,7 @@ candidate, including YouTube text search and the original autocomplete. It
 resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
 include the original queue, skip, four queue-card controls, URL playlists and
-partial availability. They are still a candidate without Stage or
+partial availability. They are still a candidate without Stage, HLS or complete
 source-reconnection parity; real
 provider slash-command/listening acceptance is pending. The default text target
 has no extractor or native audio dependency. The native candidate registers
