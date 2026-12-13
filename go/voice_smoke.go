@@ -233,6 +233,13 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			})),
 		),
 		bot.WithEventListenerFunc(listen),
+		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
+			guild := testGuild()
+			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || e.Data.CommandName != "play" {
+				return
+			}
+			sources.autocomplete(e, integrationHTTP, musicSuggestURL)
+		}),
 		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
 			handleMusicVoiceState(ctx, e, testGuild(), &session)
 		}),

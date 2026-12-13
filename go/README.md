@@ -119,9 +119,10 @@ does not pass the audible recovery gate. The production-style slash harness
 above remains available for interaction, duplicate and explicit-stop checks.
 
 The native target also exposes the `/play query:<URL>` and `/stop` migration
-candidate. It resolves real provider metadata with pinned yt-dlp, copies only
+candidate, including YouTube text search and the original autocomplete. It
+resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
-are still a preview without search, queue, playlists or Stage support; real
+are still a preview without queue, playlists or Stage support; real
 provider slash-command/listening acceptance is pending. The default text target
 has no extractor or native audio dependency. Inherited radio code remains behind
 the build tag for later review; this launcher does not register or handle it.

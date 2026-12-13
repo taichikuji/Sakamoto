@@ -209,8 +209,36 @@ func TestOneCancelledMusicLookupDoesNotStopAnotherWaiter(t *testing.T) {
 func TestMusicRejectsMalformedAndUnplayableMetadata(t *testing.T) {
 	for _, output := range []string{"null", "{}", "invalid", `{"entries":[]}`, `{"entries":[null]}`} {
 		binary, _ := extractorFixture(t, "printf '%s' '"+output+"'\n")
-		if _, err := extractMusicURL(t.Context(), binary, "https://requested.test/a"); err == nil {
+		if _, err := extractMusicSource(t.Context(), binary, "https://requested.test/a"); err == nil {
 			t.Errorf("accepted %s", output)
 		}
+	}
+}
+
+func TestMusicSearchPreservesQueryAndReusesCasefoldedCache(t *testing.T) {
+	binary, dir := extractorFixture(t, `printf '%s\n' "$@" > arguments
+printf x >> calls
+printf '%s' '{"_type":"playlist","entries":[{"id":"video","extractor_key":"Youtube","url":"https://stream.test/a","title":"Track","format_id":"251","acodec":"opus"}]}'
+`)
+	sources := newMusicSources(t.Context(), binary)
+	defer sources.close()
+	info, err := sources.resolve(t.Context(), " Straße ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sources.resolve(t.Context(), "STRASSE"); err != nil {
+		t.Fatal(err)
+	}
+	track, err := sources.resolve(t.Context(), "https://www.youtube.com/watch?v=video")
+	if err != nil || track.title() != "Track" || !track.copyOpus() || len(info.Entries) != 1 {
+		t.Fatalf("metadata differs: %#v %v", track, err)
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "arguments"))
+	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	if string(calls) != "x" || !strings.Contains(string(args), "--no-flat-playlist\n") || !strings.HasSuffix(string(args), "--\nytsearch1:Straße\n") {
+		t.Fatalf("calls=%q args=%q", calls, args)
+	}
+	if expires := sources.cache["strasse"].expires; !expires.After(time.Now().Add(28 * time.Minute)) {
+		t.Fatal("single search result received playlist expiry", expires)
 	}
 }

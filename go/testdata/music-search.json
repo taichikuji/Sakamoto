@@ -1,0 +1,121 @@
+{
+  "source_sha": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "commands": [
+    {
+      "name": "play",
+      "description": "Play a song or audio. Provide a search term or URL.",
+      "type": 1,
+      "options": [
+        {
+          "type": 3,
+          "name": "query",
+          "description": "YouTube search term or supported audio URL.",
+          "required": true,
+          "autocomplete": true
+        }
+      ],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    },
+    {
+      "name": "stop",
+      "description": "Stop the currently playing audio and disconnect.",
+      "type": 1,
+      "options": [],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    }
+  ],
+  "suggestions": [
+    {
+      "query": " x ",
+      "data": [
+        "x",
+        [
+          "unused"
+        ]
+      ],
+      "choices": []
+    },
+    {
+      "query": " jazz ",
+      "data": [
+        "jazz",
+        [
+          "jazz piano",
+          "jazz live",
+          "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5",
+          "four",
+          "five",
+          "six"
+        ]
+      ],
+      "choices": [
+        {
+          "name": "jazz piano",
+          "value": "jazz piano"
+        },
+        {
+          "name": "jazz live",
+          "value": "jazz live"
+        },
+        {
+          "name": "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5",
+          "value": "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5"
+        },
+        {
+          "name": "four",
+          "value": "four"
+        },
+        {
+          "name": "five",
+          "value": "five"
+        }
+      ]
+    },
+    {
+      "query": "\u00f1\u00f1",
+      "data": [
+        "\u00f1\u00f1",
+        []
+      ],
+      "choices": []
+    },
+    {
+      "query": "ab",
+      "data": [
+        "ab",
+        {}
+      ],
+      "choices": []
+    }
+  ],
+  "folds": [
+    {
+      "query": " STRASSE ",
+      "key": "strasse"
+    },
+    {
+      "query": "Stra\u00dfe",
+      "key": "strasse"
+    },
+    {
+      "query": "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3",
+      "key": "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c3"
+    },
+    {
+      "query": "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c3",
+      "key": "\u03c3\u03af\u03c3\u03c5\u03c6\u03bf\u03c3"
+    },
+    {
+      "query": "TeSt",
+      "key": "test"
+    }
+  ]
+}

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/text/cases"
 )
 
 type musicMetadata struct {
@@ -97,16 +99,21 @@ func musicStreamExpiry(rawURL string, now time.Time) time.Time {
 	return now.Add(29 * time.Minute)
 }
 
-func extractMusicURL(ctx context.Context, binary, query string) (*musicMetadata, error) {
+func extractMusicSource(ctx context.Context, binary, query string) (*musicMetadata, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, errors.New("empty music query")
+	}
+	target, flat := query, "--flat-playlist"
 	if _, err := directAudioURL(query); err != nil {
-		return nil, err
+		target, flat = "ytsearch1:"+query, "--no-flat-playlist"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--ignore-config", "--no-cache-dir", "--no-plugin-dirs",
 		"--no-warnings", "--quiet", "--skip-download", "--dump-single-json", "--force-ipv4",
-		"--socket-timeout", "10", "--retries", "1", "--flat-playlist", "--playlist-end", "50",
-		"-f", "ba[acodec=opus]/ba[ext=m4a]/bestaudio/best", "--", strings.TrimSpace(query))
+		"--socket-timeout", "10", "--retries", "1", flat, "--playlist-end", "50",
+		"-f", "ba[acodec=opus]/ba[ext=m4a]/bestaudio/best", "--", target)
 	// yt-dlp's standalone executable can spawn a child. Cancel the entire
 	// process group, including probes, and never inherit bot credentials.
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8"}
@@ -178,11 +185,19 @@ func newMusicSources(ctx context.Context, binary string) *musicSources {
 	return &musicSources{ctx: ctx, cancel: cancel, binary: binary, cache: make(map[string]cachedMusic), lookups: make(map[string]*musicLookup)}
 }
 
+func musicSourceKey(query string) string {
+	key := strings.TrimSpace(query)
+	if _, err := directAudioURL(key); err != nil {
+		return cases.Fold().String(key)
+	}
+	return key
+}
+
 func (s *musicSources) resolve(ctx context.Context, query string) (*musicMetadata, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	key := strings.TrimSpace(query)
+	key := musicSourceKey(query)
 	s.mu.Lock()
 	if s.closed || s.ctx.Err() != nil {
 		s.mu.Unlock()
@@ -199,7 +214,7 @@ func (s *musicSources) resolve(ctx context.Context, query string) (*musicMetadat
 		call = &musicLookup{ctx: work, cancel: cancel, done: make(chan struct{})}
 		s.lookups[key] = call
 		s.workers.Add(1)
-		go s.lookup(key, call)
+		go s.lookup(key, strings.TrimSpace(query), call)
 	}
 	call.waiters++
 	s.mu.Unlock()
@@ -228,10 +243,10 @@ func (s *musicSources) resolve(ctx context.Context, query string) (*musicMetadat
 	}
 }
 
-func (s *musicSources) lookup(key string, call *musicLookup) {
+func (s *musicSources) lookup(key, query string, call *musicLookup) {
 	defer s.workers.Done()
 	defer call.cancel()
-	info, err := extractMusicURL(call.ctx, s.binary, key)
+	info, err := extractMusicSource(call.ctx, s.binary, query)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.lookups[key] == call {
@@ -240,7 +255,8 @@ func (s *musicSources) lookup(key string, call *musicLookup) {
 	if err == nil && call.ctx.Err() == nil && !s.closed {
 		now := time.Now()
 		expires := now.Add(15 * time.Minute)
-		if info.Type != "playlist" && info.Type != "multi_video" {
+		_, urlErr := directAudioURL(query)
+		if urlErr != nil || (info.Type != "playlist" && info.Type != "multi_video") {
 			track, _ := info.first()
 			if track.URL != "" {
 				expires = musicStreamExpiry(track.URL, now)

@@ -47,3 +47,17 @@ func TestMusicLiveURLPipeline(t *testing.T) {
 	}
 	t.Logf("real provider/FFmpeg: title=%q duration=%s copy=%t frames=%d; no Discord or human listening in this check", track.title(), track.duration(), track.copyOpus(), conn.udp.audio)
 }
+
+func TestMusicLiveSuggestions(t *testing.T) {
+	query := os.Getenv("SAKAMOTO_CHECK_MUSIC_QUERY")
+	if query == "" {
+		t.Skip("explicit real suggestion-provider check only")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+	defer cancel()
+	choices := musicSuggestions(ctx, integrationHTTP, musicSuggestURL, query)
+	if len(choices) == 0 || len(choices) > 5 {
+		t.Fatalf("real suggestions=%d error=%v", len(choices), ctx.Err())
+	}
+	t.Logf("real provider returned %d choices; no Discord interaction in this check", len(choices))
+}

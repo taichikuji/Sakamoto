@@ -48,7 +48,6 @@ func TestMusicCommandPreflight(t *testing.T) {
 		{"wrong stop channel", "stop", "", "same voice channel", true, 99},
 		{"wrong play channel", "play", "https://example.com/a.mp3", "another voice channel", true, 99},
 		{"queue pending", "play", "https://example.com/a.mp3", "Queuing is still pending", true, 43},
-		{"search pending", "play", "some song", "HTTP(S)", true, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			caches := cache.New(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates))

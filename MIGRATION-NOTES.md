@@ -1,5 +1,12 @@
 # Migration notes
 
+## Search and suggestions — 2026-12-13
+
+- Read pinned `play_query_autocomplete`, `search_source`, source-cache handling and focused music tests immediately before this slice. `/play` registration now matches original name, description, required `query`, description and autocomplete flag, without owner/moderator restrictions. Queue/playlists/Stage gaps still prevent full-command equivalence.
+- Text queries use `ytsearch1:` with complete first-result extraction; URL playlists keep flat extraction. Preserve the submitted query while folding only its cache key with the existing Unicode package. Source-generated fixtures cover original registration, five casefold cases and four complete suggestion outputs, including the five-choice/100-character limits and malformed data. Search results get single-track expiry and canonical-URL aliases rather than playlist caching.
+- Autocomplete uses the existing integration HTTP client and original Google/Firefox/YouTube parameters. It is asynchronous, owned/cancelled/awaited with the source service, returns no fabricated fallback on provider failure, and reserves time to respond with empty choices after a provider timeout. Default tests/vet/race and tagged native tests/race/vet pass. This does not resolve the separately deferred AniList button latency.
+- Actual ARM64 checks: text search `Rick Astley Never Gonna Give You Up` resolved the original video (`3:33`, 251/Opus) and delivered 65 seconds / 3,251 frames through real extraction/HTTP/FFmpeg; the actual suggestion provider returned five choices. Voice transport was a stand-in, no Discord interaction or listening is claimed. Exact remaining Discord cases are in the existing checklist; continue independent work without requesting another batch yet.
+
 ## URL command wiring — 2026-12-13
 
 - `/play query:<URL>` now uses extracted title/duration and confirmed copy eligibility instead of a filename placeholder. Ordinary guild members may request it; preflight rejections are private, successful announcements public with mentions suppressed. Source/channel/start failures after the public defer update that same response, preserving actual Python visibility and avoiding the deleted-message regression already resolved in AniList. A playback failure after audio starts is logged as in Python, without replacing the announcement with new wording.

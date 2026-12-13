@@ -19,8 +19,8 @@ import (
 
 func musicCommands() []discord.SlashCommandCreate {
 	return []discord.SlashCommandCreate{
-		{Name: "play", Description: "Play an audio URL (migration preview; queue and search pending).", Options: []discord.ApplicationCommandOption{
-			discord.ApplicationCommandOptionString{Name: "query", Description: "Audio or provider URL. Search and playlists are still pending.", Required: true},
+		{Name: "play", Description: "Play a song or audio. Provide a search term or URL.", Options: []discord.ApplicationCommandOption{
+			discord.ApplicationCommandOptionString{Name: "query", Description: "YouTube search term or supported audio URL.", Required: true, Autocomplete: true},
 		}},
 		{Name: "stop", Description: "Stop the currently playing audio and disconnect."},
 	}
@@ -80,11 +80,8 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		}()
 		return
 	}
-	u, err := directAudioURL(data.String("query"))
-	if err != nil {
-		privateError(":x: This preview accepts an HTTP(S) audio or provider URL; search is still pending.")
-		return
-	}
+	query := strings.TrimSpace(data.String("query"))
+	_, urlError := directAudioURL(query)
 	c, ok := client.Caches.Channel(channel)
 	if !ok || c.Type() != discord.ChannelTypeGuildVoice {
 		privateError(":x: Join a regular voice channel. Stage playback is still pending.")
@@ -115,7 +112,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply))
 			return err
 		}
-		info, err := sources.resolve(play, u.String())
+		info, err := sources.resolve(play, query)
 		if play.Err() != nil {
 			_ = update(":x: The voice session ended. Try the command again.")
 			return
@@ -125,7 +122,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = update(":x: Failed to retrieve audio.")
 			return
 		}
-		if info.Type == "playlist" || info.Type == "multi_video" {
+		if urlError == nil && (info.Type == "playlist" || info.Type == "multi_video") {
 			_ = update(":x: Playlist playback is still pending in this test build.")
 			return
 		}
