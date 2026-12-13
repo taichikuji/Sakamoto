@@ -203,5 +203,27 @@
       "query": "radio words",
       "error": "No radio station found for that query."
     }
-  ]
+  ],
+  "replies": {
+    "start": {
+      "text": ":radio: Now playing: **\\*\\*Radio\\*\\* \\_One\\_** using radio source",
+      "requested_private": false
+    },
+    "queued": {
+      "text": ":ballot_box_with_check: Added to queue: :radio: **\\*\\*Radio\\*\\* \\_One\\_** [LIVE]",
+      "requested_private": false
+    },
+    "station_error": {
+      "text": ":x: No radio station found for that query.",
+      "requested_private": true
+    },
+    "provider_error": {
+      "text": ":x: Failed to reach radio source. Try again later.",
+      "requested_private": true
+    },
+    "changed_channel": {
+      "text": ":x: You changed voice channels. Try the command again.",
+      "requested_private": true
+    }
+  }
 }

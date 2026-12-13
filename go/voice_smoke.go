@@ -142,6 +142,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			handleMusic(ctx, e, guildID, data, music)
 			return
 		}
+		if data.CommandName() == "radio" {
+			handleRadio(ctx, e, guildID, data, music)
+			return
+		}
 		switch data.CommandName() {
 		case voiceStopCommandName:
 			state, ok := e.Client().Caches.VoiceState(guildID, e.User().ID)
@@ -218,7 +222,7 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 	return append([]discord.SlashCommandCreate{
 		{Name: voiceCommandName, Description: "Play the mounted local test track in your voice channel."},
 		{Name: voiceStopCommandName, Description: "Stop the local voice test and disconnect."},
-	}, musicCommands()...), []bot.ConfigOpt{
+	}, append(musicCommands(), radioCommand())...), []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
 		bot.WithVoiceManagerConfigOpts(
@@ -244,6 +248,10 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 		}),
 		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
 			guild := testGuild()
+			if id := e.GuildID(); guild != 0 && id != nil && *id == guild && ctx.Err() == nil && e.Data.CommandName == "radio" && e.Data.SubCommandName != nil && *e.Data.SubCommandName == "search" {
+				music.radioAutocomplete(e)
+				return
+			}
 			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || e.Data.CommandName != "play" {
 				return
 			}

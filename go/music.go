@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -110,16 +111,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		})
 		return
 	}
-	c, ok := client.Caches.Channel(channel)
-	if e.Channel().ID() == 0 {
-		privateError(":x: This command must be used in a text channel.")
-		return
-	}
-	if !ok || c.Type() != discord.ChannelTypeGuildVoice {
-		privateError(":x: Join a regular voice channel. Stage playback is still pending.")
-		return
-	}
-	run, problem := m.reserve(channel, func() voice.Conn { return m.newConn(client, guild) })
+	run, problem := m.reserveInteraction(e, guild, channel)
 	if problem != "" {
 		privateError(problem)
 		return
@@ -146,7 +138,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			return
 		}
 		if run.ctx.Err() != nil {
-			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
+			_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
 			return
 		}
 		now, present := client.Caches.VoiceState(guild, e.User().ID)
@@ -159,14 +151,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
-		announce := func(play context.Context, track *musicTrack) {
-			send, cancel := context.WithTimeout(play, 3*time.Second)
-			defer cancel()
-			_, err := client.Rest.CreateMessage(e.Channel().ID(), discord.MessageCreate{Content: musicTrackAnnouncement(track), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(send))
-			if err != nil && run.ctx.Err() == nil {
-				slog.Warn("Could not announce the next music track")
-			}
-		}
+		announce := musicAnnouncer(client, e.Channel().ID())
 
 		if _, urlErr := directAudioURL(query); urlErr == nil && (info.Type == "playlist" || info.Type == "multi_video") {
 			start, count, problem := run.enqueuePlaylist(musicPlaylistEntries(info), announce)
@@ -186,7 +171,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 				}
 				outcome.finish(updateMusicReply(ctx, e, musicPlaylistStarted(result.track, result.queued)) == nil)
 			case <-run.ctx.Done():
-				_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
+				_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
 			}
 			return
 		}
@@ -217,7 +202,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			}
 			outcome.finish(updateMusicReply(ctx, e, musicNowPlayingText(track)) == nil)
 		case <-run.ctx.Done():
-			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
+			_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
 		}
 	}) {
 		run.finishRequest()
@@ -230,6 +215,14 @@ func updateMusicReply(ctx context.Context, e *events.ApplicationCommandInteracti
 	defer cancel()
 	_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &text, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply))
 	return err
+}
+
+func audioRequestEnded(e *events.ApplicationCommandInteractionCreate, guild, channel snowflake.ID) string {
+	state, present := e.Client().Caches.VoiceState(guild, e.User().ID)
+	if !present || state.ChannelID == nil || *state.ChannelID != channel {
+		return ":x: You changed voice channels. Try the command again."
+	}
+	return ":x: The voice session ended. Try the command again."
 }
 func musicTrackAnnouncement(track *musicTrack) string {
 	if track.Duration == "LIVE" {
@@ -258,4 +251,25 @@ func handleMusicVoiceState(ctx context.Context, e *events.GuildVoiceStateUpdate,
 		}
 	}
 	session.stopIfCurrent(channel, done)
+}
+
+func (m *musicPlayback) reserveInteraction(e *events.ApplicationCommandInteractionCreate, guild, channel snowflake.ID) (*musicRun, string) {
+	if e.Channel().ID() == 0 {
+		return nil, ":x: This command must be used in a text channel."
+	}
+	target, ok := e.Client().Caches.Channel(channel)
+	if !ok || target.Type() != discord.ChannelTypeGuildVoice {
+		return nil, ":x: Join a regular voice channel. Stage playback is still pending."
+	}
+	return m.reserve(channel, func() voice.Conn { return m.newConn(e.Client(), guild) })
+}
+func musicAnnouncer(client *bot.Client, channel snowflake.ID) func(context.Context, *musicTrack) {
+	return func(play context.Context, track *musicTrack) {
+		send, cancel := context.WithTimeout(play, 3*time.Second)
+		defer cancel()
+		_, err := client.Rest.CreateMessage(channel, discord.MessageCreate{Content: musicTrackAnnouncement(track), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(send))
+		if err != nil && play.Err() == nil {
+			slog.Warn("Could not announce the next audio track")
+		}
+	}
 }

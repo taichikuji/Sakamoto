@@ -1,5 +1,12 @@
 # Migration notes
 
+## Radio commands and shared playback — 2026-12-13
+
+- Replaced the dormant radio experiment's incorrect `/radio stop`/separate player with the original `/radio search query:` and `/radio balloon`, wired to the actual shared music session. `/stop`, `/queue`, `/skip` and controls now apply to both. The full command group and five original callback replies are captured from pinned Python; original first-radio, queued-radio and next-radio wording/Markdown remain distinct and unchanged. No hardcoded station fallback is registered.
+- Radio resolution happens before activating a new voice connection. Private preflight rejects empty input/no voice/conflicts before API work; after the public defer, success/errors update the original response with actual Python visibility, without deletion/followup placeholders. Lookup/channel-change/failure/stop paths release the pending request without a late join. Music and radio now share admission and queued-announcement code because both actually use it.
+- Native race entry-point checks pass for search, balloon, public errors, music → radio queue progression with one connection, autocomplete, private preflight, and cancellation during blocked provider lookup. Actual voice-state leave dispatch preserves the original channel-changed reply even when empty-channel cleanup cancels the request. Source recovery, Stage and bot moves between populated channels remain separate open parity checks.
+- Actual random metadata check resolved `Radio Echo des Choucas`, station `ga-jVHed`, with a redirect at `hosting.radiomedia.fr`; it proves real place/channel schema and a stream redirect only. The earlier real Garden-resolved 65-second source check remains source/FFmpeg evidence, not Discord/listening. Full default/native tests, vet and race pass. The combined live checklist now includes both radio subcommands and shared transitions; no new human batch is requested yet.
+
 ## Radio Garden provider — 2026-12-13
 
 - Read pinned `radio.py` and its shared music admission tests before this slice. Reused the inherited HTTP/search helpers, preserving station IDs/Radio Garden URLs/name lookup, nested/flat channel pages, duplicate-free five-choice autocomplete with subtitles/100-character names, random sampling of at most five distinct places, original station/error texts and single-hop stream probing. HTTP transport is shared; requests are bounded/cancellable; no provider fallback is used.

@@ -126,8 +126,9 @@ include the original queue, skip, four queue-card controls, URL playlists and
 partial availability. They are still a candidate without Stage or
 source-reconnection parity; real
 provider slash-command/listening acceptance is pending. The default text target
-has no extractor or native audio dependency. Inherited radio code remains behind
-the build tag for later review; this launcher does not register or handle it.
+has no extractor or native audio dependency. The native candidate registers
+the original `/radio search` and `/radio balloon`, including autocomplete, and
+shares music's queue, controls and `/stop`; real Discord acceptance is pending.
 Startup removes stale experiment commands from this development app in the
 selected guild.
 

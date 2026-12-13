@@ -32,6 +32,7 @@ type musicPlayback struct {
 	jobs    sync.WaitGroup
 	closed  bool
 	views   map[string]*musicView
+	garden  *gardenClient
 }
 
 type musicRun struct {
@@ -57,7 +58,7 @@ type musicRun struct {
 
 func newMusicPlayback(ctx context.Context, slot *voiceTestSession, sources *musicSources) *musicPlayback {
 	ctx, cancel := context.WithCancel(ctx)
-	return &musicPlayback{ctx: ctx, cancel: cancel, slot: slot, sources: sources, http: streamHTTPClient(), views: make(map[string]*musicView), newConn: func(client *bot.Client, guild snowflake.ID) voice.Conn { return client.VoiceManager.CreateConn(guild) }}
+	return &musicPlayback{ctx: ctx, cancel: cancel, slot: slot, sources: sources, http: streamHTTPClient(), views: make(map[string]*musicView), garden: &gardenClient{http: integrationHTTP, api: radioGardenAPI}, newConn: func(client *bot.Client, guild snowflake.ID) voice.Conn { return client.VoiceManager.CreateConn(guild) }}
 }
 
 func (m *musicPlayback) work(fn func()) bool {

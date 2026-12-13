@@ -47,3 +47,22 @@ func TestRadioGardenLivePipeline(t *testing.T) {
 	u, _ := url.Parse(stream)
 	t.Logf("actual Radio Garden: station=%q id=%s host=%s frames=%d; real HTTP/FFmpeg, stand-in voice, no Discord/listening acceptance", station.Title, station.ID, u.Hostname(), conn.udp.audio)
 }
+
+func TestRadioGardenLiveBalloonMetadata(t *testing.T) {
+	if os.Getenv("SAKAMOTO_CHECK_RADIO_BALLOON") != "1" {
+		t.Skip("explicit real random-station metadata check only")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 80*time.Second)
+	defer cancel()
+	garden := &gardenClient{http: integrationHTTP, api: radioGardenAPI}
+	station, err := garden.resolve(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := garden.resolveStream(ctx, station.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(stream)
+	t.Logf("actual balloon metadata: station=%q id=%s host=%s; no playback, Discord or listening acceptance", station.Title, station.ID, u.Hostname())
+}

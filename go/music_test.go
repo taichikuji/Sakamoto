@@ -221,14 +221,14 @@ func TestMusicExtractionFailuresRetainOriginalPublicResponse(t *testing.T) {
 			defer sources.close()
 			updates := make(chan discord.MessageUpdate, 1)
 			e := musicCommandFixture(t, updates)
+			var session voiceTestSession
 			if tt.changed {
 				respond := e.Respond
 				e.Respond = func(kind discord.InteractionResponseType, data discord.InteractionResponseData, opts ...rest.RequestOpt) error {
-					e.Client().Caches.RemoveVoiceState(42, 7)
+					dispatchMusicMemberLeave(t, e.Client(), &session)
 					return respond(kind, data, opts...)
 				}
 			}
-			var session voiceTestSession
 			m := newMusicPlayback(t.Context(), &session, sources)
 			m.newConn = func(*bot.Client, snowflake.ID) voice.Conn { return &testToneConn{ready: true} }
 			t.Cleanup(m.close)
@@ -313,4 +313,12 @@ func TestMusicNowPlayingMatchesPinnedPython(t *testing.T) {
 	if fixture.Replies["stop"].Content != ":stop_button: Stopped and disconnected." || fixture.Replies["stop"].Ephemeral {
 		t.Fatal("stop contract differs")
 	}
+}
+
+func dispatchMusicMemberLeave(t *testing.T, client *bot.Client, slot *voiceTestSession) {
+	t.Helper()
+	client.Caches.RemoveVoiceState(42, 7)
+	channel := snowflake.ID(43)
+	e := &events.GuildVoiceStateUpdate{GenericGuildVoiceState: &events.GenericGuildVoiceState{GenericEvent: events.NewGenericEvent(client, 0, 0), VoiceState: discord.VoiceState{GuildID: 42, UserID: 7}}, OldVoiceState: discord.VoiceState{GuildID: 42, UserID: 7, ChannelID: &channel}}
+	handleMusicVoiceState(t.Context(), e, 42, slot)
 }

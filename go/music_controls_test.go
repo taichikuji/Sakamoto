@@ -25,8 +25,9 @@ import (
 )
 
 type musicTestAPI struct {
-	mu      sync.Mutex
-	updates []struct {
+	sourceURL string
+	mu        sync.Mutex
+	updates   []struct {
 		path string
 		data discord.MessageUpdate
 	}
@@ -65,7 +66,7 @@ func musicControlFixture(t *testing.T) (*musicPlayback, *bot.Client, *musicTestA
 	t.Cleanup(provider.Close)
 	metadata, _ := json.Marshal(musicMetadata{URL: provider.URL, Duration: json.RawMessage(`60`), Title: ptrMusicTest("Track")})
 	binary, _ := extractorFixture(t, fmt.Sprintf("printf '%%s' '%s'\n", metadata))
-	api := &musicTestAPI{replies: make(chan string, 20)}
+	api := &musicTestAPI{replies: make(chan string, 20), sourceURL: provider.URL}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodPatch {

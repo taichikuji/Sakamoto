@@ -7,147 +7,140 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
-	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/snowflake/v2"
 )
 
-const radioURL = "https://stream-uk1.radioparadise.com/mp3-128"
-
 func radioCommand() discord.SlashCommandCreate {
-	return discord.SlashCommandCreate{
-		Name: "radio", Description: "Listen to live radio.",
-		Options: []discord.ApplicationCommandOption{
-			discord.ApplicationCommandOptionSubCommand{Name: "search", Description: "Search Radio Garden and play the first matching station.", Options: []discord.ApplicationCommandOption{
-				discord.ApplicationCommandOptionString{Name: "query", Description: "Station name to search for.", Required: true},
-			}},
-			discord.ApplicationCommandOptionSubCommand{Name: "stop", Description: "Stop the radio in your voice channel."},
-		},
-	}
+	return discord.SlashCommandCreate{Name: "radio", Description: "Play radio stations.", Options: []discord.ApplicationCommandOption{
+		discord.ApplicationCommandOptionSubCommand{Name: "search", Description: "Play a radio station by search, URL, or channel ID.", Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionString{Name: "query", Description: "A station query, radio URL, or channel ID.", Required: true, Autocomplete: true}}},
+		discord.ApplicationCommandOptionSubCommand{Name: "balloon", Description: "Play a random radio station."},
+	}}
 }
 
-// The Go preview only registers commands in one test guild, so one slot suffices.
-type radioSession struct {
-	sync.Mutex
-	channel snowflake.ID
-	cancel  context.CancelFunc
-}
-
-func (s *radioSession) handle(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, busy *sync.Mutex) {
-	if ctx.Err() != nil || data.SubCommandName == nil {
+func handleRadio(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, m *musicPlayback) {
+	outcome := trackCommand(e)
+	privateError := func(text string) { outcome.finish(false); voiceReply(ctx, e, text) }
+	var query *string
+	if data.SubCommandName == nil {
 		return
 	}
-	client := e.Client()
-	state, ok := client.Caches.VoiceState(guild, e.User().ID)
-	if !ok || state.ChannelID == nil {
-		voiceReply(ctx, e, "Join a voice channel first.")
-		return
-	}
-	channel := *state.ChannelID
 	switch *data.SubCommandName {
-	case "stop":
-		s.Lock()
-		msg := "No radio is playing in your voice channel."
-		if s.channel == channel && s.cancel != nil {
-			s.cancel()
-			msg = "Stopping the radio."
-		}
-		s.Unlock()
-		voiceReply(ctx, e, msg)
-		return
 	case "search":
+		value := data.String("query")
+		if strings.TrimSpace(value) == "" {
+			privateError(":x: You must provide a station query, URL, or channel ID.")
+			return
+		}
+		query = &value
+	case "balloon":
 	default:
 		return
 	}
-	query := strings.TrimSpace(data.String("query"))
-	if len([]rune(query)) < 2 || len([]rune(query)) > 100 {
-		voiceReply(ctx, e, "Enter a station name between 2 and 100 characters.")
+	state, ok := e.Client().Caches.VoiceState(guild, e.User().ID)
+	if !ok || state.ChannelID == nil {
+		privateError(":x: You need to be in a voice channel to use this command.")
 		return
 	}
-	c, ok := client.Caches.Channel(channel)
-	if !ok || c.Type() != discord.ChannelTypeGuildVoice {
-		voiceReply(ctx, e, "Join a regular voice channel, not a Stage.")
+	channel := *state.ChannelID
+	run, problem := m.reserveInteraction(e, guild, channel)
+	if problem != "" {
+		privateError(problem)
 		return
 	}
-	if !busy.TryLock() {
-		voiceReply(ctx, e, "Audio is already running. Stop the radio in its voice channel first.")
-		return
-	}
-	defer busy.Unlock()
-	if ctx.Err() != nil {
-		return
-	}
-
-	listen, stop := context.WithTimeout(ctx, 2*time.Hour)
-	s.Lock()
-	s.channel, s.cancel = channel, stop
-	s.Unlock()
-	defer func() {
+	if !m.work(func() {
+		defer outcome.finish(false)
+		defer run.finishRequest()
+		ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+		err := e.DeferCreateMessage(false, rest.WithCtx(ack))
+		cancel()
+		if err != nil {
+			return
+		}
+		lookup, stop := context.WithTimeout(run.ctx, 45*time.Second)
+		station, err := m.garden.resolve(lookup, query)
+		stream := ""
+		if err == nil {
+			stream, err = m.garden.resolveStream(lookup, station.ID)
+		}
 		stop()
-		s.Lock()
-		s.channel, s.cancel = 0, nil
-		s.Unlock()
-	}()
+		if run.ctx.Err() != nil {
+			_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
+			return
+		}
+		if err != nil {
+			var input gardenInputError
+			message := ":x: Failed to reach radio source. Try again later."
+			if errors.As(err, &input) {
+				message = ":x: " + input.Error()
+			} else {
+				slog.Warn("Radio Garden resolution failed", "error", err)
+			}
+			_ = updateMusicReply(ctx, e, message)
+			return
+		}
+		current, present := e.Client().Caches.VoiceState(guild, e.User().ID)
+		if !present || current.ChannelID == nil || *current.ChannelID != channel {
+			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
+			return
+		}
+		run.activate()
+		select {
+		case <-run.ready:
+		case <-ctx.Done():
+			return
+		}
+		if run.connectErr != nil && !errors.Is(run.connectErr, context.Canceled) {
+			_ = updateMusicReply(ctx, e, ":x: Failed to connect to the voice channel. Error: could not establish voice connection.")
+			return
+		}
+		if run.ctx.Err() != nil {
+			_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
+			return
+		}
+		current, present = e.Client().Caches.VoiceState(guild, e.User().ID)
+		if !present || current.ChannelID == nil || *current.ChannelID != channel {
+			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
+			return
+		}
+		track := &musicTrack{Source: m.garden.streamURL(station.ID), Title: station.Title, Duration: "LIVE", stream: stream}
+		queued, problem := run.enqueue(track, musicAnnouncer(e.Client(), e.Channel().ID()))
+		if problem != "" {
+			_ = updateMusicReply(ctx, e, problem)
+			return
+		}
+		title := escapeMarkdown(station.Title)
+		if queued {
+			outcome.finish(updateMusicReply(ctx, e, ":ballot_box_with_check: Added to queue: :radio: **"+title+"** [LIVE]") == nil)
+			return
+		}
+		select {
+		case started := <-track.started:
+			if !started {
+				_ = updateMusicReply(ctx, e, ":x: Failed to start playback.")
+				return
+			}
+			outcome.finish(updateMusicReply(ctx, e, ":radio: Now playing: **"+title+"** using radio source") == nil)
+		case <-run.ctx.Done():
+			_ = updateMusicReply(ctx, e, audioRequestEnded(e, guild, channel))
+		}
+	}) {
+		run.finishRequest()
+		outcome.finish(false)
+	}
+}
 
-	ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
-	err := e.DeferCreateMessage(true, rest.WithCtx(ack))
-	cancel()
-	if err != nil {
-		return
-	}
-	update := func(msg string) {
-		reply, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		if _, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(),
-			discord.MessageUpdate{Content: &msg, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply)); err != nil && ctx.Err() == nil {
-			slog.Warn("Could not update the radio reply")
-		}
-	}
-
-	title, stream, err := searchRadioGarden(listen, gardenSearchClient, radioGardenAPI, query)
-	if err != nil {
-		switch {
-		case listen.Err() != nil:
-			update("Radio start cancelled.")
-		case errors.Is(err, errStationNotFound):
-			update("No Radio Garden station found. Try a more specific name.")
-		default:
-			slog.Warn("Radio Garden search failed", "error", err)
-			update("Could not search Radio Garden. Try again later.")
-		}
-		return
-	}
-	title = strings.Join(strings.Fields(title), " ")
-	if chars := []rune(title); len(chars) > 120 {
-		title = string(chars[:120])
-	}
-	title = strings.NewReplacer("\\", "\\\\", "*", "\\*", "_", "\\_", "`", "\\`", "~", "\\~", "<", "\\<", ">", "\\>", "|", "\\|").Replace(title)
-	streamClient := streamHTTPClient()
-	defer streamClient.CloseIdleConnections()
-	started := false
-	err = playAudioURL(listen, streamClient, stream, func() (voice.Conn, error) {
-		state, ok := client.Caches.VoiceState(guild, e.User().ID)
-		if !ok || state.ChannelID == nil || *state.ChannelID != channel {
-			return nil, errors.New("requester left the voice channel")
-		}
-		return client.VoiceManager.CreateConn(guild), nil
-	}, channel, func() {
-		started = true
-		go update("Now playing: " + title + ". Use /radio stop to disconnect.")
+func (m *musicPlayback) radioAutocomplete(e *events.AutocompleteInteractionCreate) {
+	m.work(func() {
+		work, cancel := context.WithTimeout(m.ctx, 2*time.Second)
+		choices, _ := m.garden.suggestions(work, e.Data.String("query"))
+		cancel()
+		reply, stop := context.WithTimeout(m.ctx, 500*time.Millisecond)
+		defer stop()
+		_ = e.AutocompleteResult(choices, rest.WithCtx(reply))
 	})
-	if err != nil && listen.Err() == nil {
-		slog.Warn("Radio playback ended", "error", err)
-	}
-	if !started && ctx.Err() == nil {
-		msg := "Could not start the radio. Check the station and the bot's Connect and Speak permissions."
-		if listen.Err() != nil {
-			msg = "Radio start cancelled."
-		}
-		update(msg)
-	}
 }
