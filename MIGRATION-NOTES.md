@@ -1,5 +1,12 @@
 # Migration notes
 
+## Queue commands and controls — 2026-12-13
+
+- Wired original `/queue`, `/skip amount:` (default one), same-channel controls and concurrent `/play` requests into the tested single-connection worker. `/queue` remains public and usable outside voice; an empty queue is a failed command outcome as in Python. Queued requests retain the exact public title/duration reply. Join and extraction now start concurrently after acknowledgement, retaining a pending reservation until its response completes.
+- Original card/button payloads are reused. Pause/resume and shuffle update the same card; skip sends the original public receipt and refreshes that card; stop acknowledges promptly, awaits extraction/FFmpeg/voice cleanup, sends the original public receipt and disables that card's four buttons. Ten-minute inactivity timers have per-view identities/epochs; stale expiry cannot disable a refreshed card or stop playback. Shutdown cancels/waits owned jobs, stops timers and closes idle audio HTTP connections.
+- Entry-point simulations with real HTTP/FFmpeg pass for play → enqueue → card → pause/resume → stop, skip default/bounds/next announcement, wrong-user voice rejection, empty public queue, card identity and disabled buttons. A 16-second pause resumes the same track without triggering the 15-second stalled-read deadline. A separate regression cancels a previous track's announcement before advancing. These tests use stand-in Discord transport and are not live UI/listening acceptance.
+- Remaining parity gaps: URL playlists and Stage are not wired; connection failure retains the original error prefix but sanitizes SDK details, an unresolved visible difference. The bytes-only Go HTTP path still lacks Python FFmpeg's `-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5`; source-recovery equivalence must be implemented/proved separately from Discord/DAVE recovery. The accepted local-piano gate does not close either real `/play` interruption case. Keep music unaccepted until these gaps and the checklist's live cases are resolved.
+
 ## Shared queue worker — 2026-12-13
 
 - Reused the existing DAVE readiness, paced sender and frame-recovery implementation; separated connection opening from per-track sending so a queue can keep one connection. A run owns its current track, queue, pending requests, pause signal, track cancellation and final cleanup. The local harness and music still share the admission slot. Controls operate on the captured run, so a cancelled old run cannot affect its replacement.

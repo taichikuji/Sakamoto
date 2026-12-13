@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -21,11 +22,16 @@ import (
 // voice probe. A run owns its connection until its queue and requests finish.
 type musicPlayback struct {
 	ctx     context.Context
+	cancel  context.CancelFunc
 	slot    *voiceTestSession
 	sources *musicSources
 	http    *http.Client
 	mu      sync.Mutex
 	active  *musicRun
+	newConn func(*bot.Client, snowflake.ID) voice.Conn
+	jobs    sync.WaitGroup
+	closed  bool
+	views   map[string]*musicView
 }
 
 type musicRun struct {
@@ -46,11 +52,24 @@ type musicRun struct {
 	trackCancel              context.CancelFunc
 	changed                  chan struct{}
 	wake                     chan struct{}
-	announce                 func(*musicTrack)
+	announce                 func(context.Context, *musicTrack)
 }
 
 func newMusicPlayback(ctx context.Context, slot *voiceTestSession, sources *musicSources) *musicPlayback {
-	return &musicPlayback{ctx: ctx, slot: slot, sources: sources, http: streamHTTPClient()}
+	ctx, cancel := context.WithCancel(ctx)
+	return &musicPlayback{ctx: ctx, cancel: cancel, slot: slot, sources: sources, http: streamHTTPClient(), views: make(map[string]*musicView), newConn: func(client *bot.Client, guild snowflake.ID) voice.Conn { return client.VoiceManager.CreateConn(guild) }}
+}
+
+func (m *musicPlayback) work(fn func()) bool {
+	m.mu.Lock()
+	if m.closed || m.ctx.Err() != nil {
+		m.mu.Unlock()
+		return false
+	}
+	m.jobs.Add(1)
+	m.mu.Unlock()
+	go func() { defer m.jobs.Done(); fn() }()
+	return true
 }
 
 func (m *musicPlayback) reserve(channel snowflake.ID, connection func() voice.Conn) (*musicRun, string) {
@@ -114,7 +133,7 @@ func (r *musicRun) activate() {
 	r.mu.Unlock()
 }
 
-func (r *musicRun) enqueue(track *musicTrack, announce func(*musicTrack)) (bool, string) {
+func (r *musicRun) enqueue(track *musicTrack, announce func(context.Context, *musicTrack)) (bool, string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closing || r.ctx.Err() != nil {
@@ -321,7 +340,7 @@ func (r *musicRun) run(connection func() voice.Conn) {
 						track.started <- true
 					} else if announce != nil {
 						announcement.Add(1)
-						go func() { defer announcement.Done(); announce(track) }()
+						go func() { defer announcement.Done(); announce(play, track) }()
 					}
 				}, func(ctx context.Context) error { return r.beforeFrame(ctx, conn) })
 			})

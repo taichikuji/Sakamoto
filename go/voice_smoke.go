@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -130,14 +131,15 @@ var testTone []byte
 func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
 	var session voiceTestSession
 	sources := newMusicSources(ctx, "yt-dlp")
+	music := newMusicPlayback(ctx, &session, sources)
 	listen := func(e *events.ApplicationCommandInteractionCreate) {
 		guildID := testGuild()
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
 			return
 		}
-		if data.CommandName() == "play" || data.CommandName() == "stop" {
-			handleMusic(ctx, e, guildID, data, &session, sources)
+		if data.CommandName() == "play" || data.CommandName() == "stop" || data.CommandName() == "queue" || data.CommandName() == "skip" {
+			handleMusic(ctx, e, guildID, data, music)
 			return
 		}
 		switch data.CommandName() {
@@ -233,6 +235,13 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 			})),
 		),
 		bot.WithEventListenerFunc(listen),
+		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) {
+			guild := testGuild()
+			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || !strings.HasPrefix(e.Data.CustomID(), "music:") {
+				return
+			}
+			music.work(func() { music.component(e, guild) })
+		}),
 		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
 			guild := testGuild()
 			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || e.Data.CommandName != "play" {
@@ -243,7 +252,7 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
 			handleMusicVoiceState(ctx, e, testGuild(), &session)
 		}),
-	}, func() { sources.close(); session.wait() }
+	}, func() { music.close(); sources.close(); session.wait() }
 }
 
 func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCreate, content string) {

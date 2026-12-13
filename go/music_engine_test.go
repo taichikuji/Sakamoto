@@ -76,7 +76,7 @@ func TestMusicQueueKeepsOneConnectionAndRefreshesCodecTogether(t *testing.T) {
 	// source returns WAV/AAC metadata. Keeping the old flag would fail FFmpeg.
 	second := &musicTrack{Source: "https://page.test/b", Title: "Second", Duration: "1:00", stream: url, copyOpus: true}
 	announced := make(chan string, 1)
-	if queued, err := r.enqueue(second, func(track *musicTrack) { announced <- track.Title }); !queued || err != "" {
+	if queued, err := r.enqueue(second, func(_ context.Context, track *musicTrack) { announced <- track.Title }); !queued || err != "" {
 		t.Fatal(queued, err)
 	}
 	r.finishRequest()
@@ -217,4 +217,54 @@ func TestMusicPausedSenderStopsAndOldRunCannotStopReplacement(t *testing.T) {
 	}
 	next.finishRequest()
 	<-next.done
+}
+
+func TestMusicSkipCancelsTrackAnnouncementBeforeNext(t *testing.T) {
+	m, conn, url := musicEngineFixture(t)
+	r, err := m.reserve(43, func() voice.Conn { return conn })
+	if err != "" {
+		t.Fatal(err)
+	}
+	r.activate()
+	<-r.ready
+	first := &musicTrack{Source: "https://page.test/a", Title: "First", Duration: "1:00", stream: url}
+	if _, err := r.enqueue(first, nil); err != "" {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	advanced := make(chan struct{})
+	announce := func(ctx context.Context, track *musicTrack) {
+		if track.Title == "Second" {
+			close(started)
+			<-ctx.Done()
+			close(cancelled)
+		} else {
+			close(advanced)
+		}
+	}
+	for _, title := range []string{"Second", "Third"} {
+		if queued, err := r.enqueue(&musicTrack{Source: "https://page.test/" + title, Title: title, Duration: "1:00"}, announce); !queued || err != "" {
+			t.Fatal(queued, err)
+		}
+	}
+	r.finishRequest()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("second announcement never started")
+	}
+	if err := r.skip(1); err != "" {
+		t.Fatal(err)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("skip left an old announcement alive")
+	}
+	select {
+	case <-advanced:
+	case <-time.After(time.Second):
+		t.Fatal("cancelled announcement blocked the next track")
+	}
 }

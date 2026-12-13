@@ -47,7 +47,7 @@ func TestMusicCommandPreflight(t *testing.T) {
 		{"no session", "stop", "", "not connected", true, 0},
 		{"wrong stop channel", "stop", "", "same voice channel", true, 99},
 		{"wrong play channel", "play", "https://example.com/a.mp3", "another voice channel", true, 99},
-		{"queue pending", "play", "https://example.com/a.mp3", "Queuing is still pending", true, 43},
+		{"local probe running", "play", "https://example.com/a.mp3", "local voice test", true, 43},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			caches := cache.New(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates))
@@ -61,7 +61,7 @@ func TestMusicCommandPreflight(t *testing.T) {
 				caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 7, ChannelID: &channel})
 			}
 			e := &events.ApplicationCommandInteractionCreate{GenericEvent: events.NewGenericEvent(&bot.Client{Caches: caches}, 0, 0)}
-			input := fmt.Sprintf(`{"guild_id":"42","member":{"user":{"id":"7"},"permissions":"0"},"data":{"type":1,"name":%q,"options":[{"type":3,"name":"query","value":%q}]}}`, tt.command, tt.query)
+			input := fmt.Sprintf(`{"guild_id":"42","channel":{"id":"44","type":0},"member":{"user":{"id":"7"},"permissions":"0"},"data":{"type":1,"name":%q,"options":[{"type":3,"name":"query","value":%q}]}}`, tt.command, tt.query)
 			if err := json.Unmarshal([]byte(input), &e.ApplicationCommandInteraction); err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,9 @@ func TestMusicCommandPreflight(t *testing.T) {
 				ctx, _ := session.begin(context.Background(), tt.active)
 				defer session.end(ctx)
 			}
-			handleMusic(context.Background(), e, 42, e.SlashCommandInteractionData(), &session, nil)
+			m := newMusicPlayback(t.Context(), &session, nil)
+			defer m.close()
+			handleMusic(context.Background(), e, 42, e.SlashCommandInteractionData(), m)
 			if !replied {
 				t.Fatal("no error response")
 			}
@@ -191,7 +193,7 @@ func musicCommandFixture(t *testing.T, updates chan<- discord.MessageUpdate) *ev
 	caches.AddChannel(vc)
 	api := rest.New(rest.NewClient("fixture", rest.WithURL(server.URL), rest.WithHTTPClient(server.Client())))
 	e := &events.ApplicationCommandInteractionCreate{GenericEvent: events.NewGenericEvent(&bot.Client{Caches: caches, Rest: api}, 0, 0)}
-	if err := json.Unmarshal([]byte(`{"application_id":"99","token":"fixture","guild_id":"42","member":{"user":{"id":"7"},"permissions":"0"},"data":{"type":1,"name":"play","options":[{"type":3,"name":"query","value":"https://requested.test/a"}]}}`), &e.ApplicationCommandInteraction); err != nil {
+	if err := json.Unmarshal([]byte(`{"application_id":"99","token":"fixture","guild_id":"42","channel":{"id":"44","type":0},"member":{"user":{"id":"7"},"permissions":"0"},"data":{"type":1,"name":"play","options":[{"type":3,"name":"query","value":"https://requested.test/a"}]}}`), &e.ApplicationCommandInteraction); err != nil {
 		t.Fatal(err)
 	}
 	e.Respond = func(kind discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
@@ -225,8 +227,10 @@ func TestMusicExtractionFailuresRetainOriginalPublicResponse(t *testing.T) {
 				}
 			}
 			var session voiceTestSession
-			handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), &session, sources)
-			t.Cleanup(session.wait)
+			m := newMusicPlayback(t.Context(), &session, sources)
+			m.newConn = func(*bot.Client, snowflake.ID) voice.Conn { return &testToneConn{ready: true} }
+			t.Cleanup(m.close)
+			handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
 			select {
 			case update := <-updates:
 				if update.Content == nil || *update.Content != want {
@@ -246,8 +250,10 @@ func TestMusicStopDuringExtractionThroughCommands(t *testing.T) {
 	updates := make(chan discord.MessageUpdate, 2)
 	e := musicCommandFixture(t, updates)
 	var session voiceTestSession
-	handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), &session, sources)
-	t.Cleanup(session.wait)
+	m := newMusicPlayback(t.Context(), &session, sources)
+	m.newConn = func(*bot.Client, snowflake.ID) voice.Conn { return &testToneConn{ready: true} }
+	t.Cleanup(m.close)
+	handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
@@ -263,7 +269,7 @@ func TestMusicStopDuringExtractionThroughCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"type":1,"name":"stop"}`), &data); err != nil {
 		t.Fatal(err)
 	}
-	handleMusic(t.Context(), stop, 42, data, &session, sources)
+	handleMusic(t.Context(), stop, 42, data, m)
 	want := map[string]bool{":stop_button: Stopped and disconnected.": true, ":x: The voice session ended. Try the command again.": true}
 	for range 2 {
 		select {

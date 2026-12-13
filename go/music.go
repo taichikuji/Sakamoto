@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -18,12 +19,12 @@ import (
 )
 
 func musicCommands() []discord.SlashCommandCreate {
-	return []discord.SlashCommandCreate{
+	return append([]discord.SlashCommandCreate{
 		{Name: "play", Description: "Play a song or audio. Provide a search term or URL.", Options: []discord.ApplicationCommandOption{
 			discord.ApplicationCommandOptionString{Name: "query", Description: "YouTube search term or supported audio URL.", Required: true, Autocomplete: true},
 		}},
 		{Name: "stop", Description: "Stop the currently playing audio and disconnect."},
-	}
+	}, musicQueueCommands()...)
 }
 
 func directAudioURL(query string) (*url.URL, error) {
@@ -34,9 +35,17 @@ func directAudioURL(query string) (*url.URL, error) {
 	return u, nil
 }
 
-func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, session *voiceTestSession, sources *musicSources) {
+func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, m *musicPlayback) {
 	outcome := trackCommand(e)
-	privateError := func(message string) { outcome.finish(false); voiceReply(ctx, e, message) }
+	privateError := func(text string) { outcome.finish(false); voiceReply(ctx, e, text) }
+	if data.CommandName() == "queue" {
+		m.work(func() {
+			defer outcome.finish(false)
+			delivered, err := m.showQueue(e)
+			outcome.finish(delivered && err == nil)
+		})
+		return
+	}
 	if data.CommandName() == "play" && strings.TrimSpace(data.String("query")) == "" {
 		privateError(":x: You must provide a search term or URL.")
 		return
@@ -48,8 +57,8 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		return
 	}
 	channel := *state.ChannelID
-	if data.CommandName() == "stop" {
-		active, done := session.current()
+	if data.CommandName() == "stop" || data.CommandName() == "skip" {
+		active, done := m.slot.current()
 		if active == 0 {
 			privateError(":x: The bot is not connected to a voice channel.")
 			return
@@ -58,11 +67,34 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			privateError(":x: You must be in the same voice channel as the bot to use this command.")
 			return
 		}
-		if !session.stopIfCurrent(channel, done) {
+		if data.CommandName() == "skip" {
+			run := m.currentRun()
+			if run == nil {
+				privateError(":x: Nothing is currently playing.")
+				return
+			}
+			amount, exists := data.OptInt("amount")
+			if !exists {
+				amount = 1
+			}
+			if err := run.skip(amount); err != "" {
+				privateError(err)
+				return
+			}
+			text := ":track_next: Skipped."
+			if amount != 1 {
+				text = fmt.Sprintf(":track_next: Skipped %d songs.", amount)
+			}
+			reply, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+			defer cancel()
+			outcome.finish(e.CreateMessage(discord.MessageCreate{Content: text}, rest.WithCtx(reply)) == nil)
+			return
+		}
+		if !m.slot.stopIfCurrent(channel, done) {
 			privateError(":x: The voice session ended. Try the command again.")
 			return
 		}
-		go func() {
+		m.work(func() {
 			defer outcome.finish(false)
 			ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 			err := e.DeferCreateMessage(false, rest.WithCtx(ack))
@@ -72,125 +104,126 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			}
 			select {
 			case <-done:
-				message := ":stop_button: Stopped and disconnected."
-				_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(ctx))
-				outcome.finish(err == nil)
+				outcome.finish(updateMusicReply(ctx, e, ":stop_button: Stopped and disconnected.") == nil)
 			case <-ctx.Done():
 			}
-		}()
+		})
 		return
 	}
-	query := strings.TrimSpace(data.String("query"))
-	_, urlError := directAudioURL(query)
 	c, ok := client.Caches.Channel(channel)
+	if e.Channel().ID() == 0 {
+		privateError(":x: This command must be used in a text channel.")
+		return
+	}
 	if !ok || c.Type() != discord.ChannelTypeGuildVoice {
 		privateError(":x: Join a regular voice channel. Stage playback is still pending.")
 		return
 	}
-	play, accepted := session.begin(ctx, channel)
-	if !accepted {
-		active, _ := session.current()
-		message := ":x: Audio is already running. Queuing is still pending; use /stop first."
-		if active != channel {
-			message = ":x: I am already playing in another voice channel."
-		}
-		privateError(message)
+	run, problem := m.reserve(channel, func() voice.Conn { return m.newConn(client, guild) })
+	if problem != "" {
+		privateError(problem)
 		return
 	}
-	go func() {
+	if !m.work(func() {
 		defer outcome.finish(false)
-		defer session.end(play)
+		defer run.finishRequest()
 		ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 		err := e.DeferCreateMessage(false, rest.WithCtx(ack))
 		cancel()
+		run.activate()
 		if err != nil {
 			return
 		}
-		update := func(message string) error {
-			reply, cancel := context.WithTimeout(ctx, 3*time.Second)
-			defer cancel()
-			_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply))
-			return err
+		query := strings.TrimSpace(data.String("query"))
+		info, err := m.sources.resolve(run.ctx, query)
+		select {
+		case <-run.ready:
+		case <-ctx.Done():
+			return
 		}
-		info, err := sources.resolve(play, query)
-		if play.Err() != nil {
-			_ = update(":x: The voice session ended. Try the command again.")
+		if run.connectErr != nil && !errors.Is(run.connectErr, context.Canceled) {
+			_ = updateMusicReply(ctx, e, ":x: Failed to connect to the voice channel. Error: could not establish voice connection.")
+			return
+		}
+		if run.ctx.Err() != nil {
+			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
 			return
 		}
 		if err != nil {
 			slog.Warn("Audio source resolution failed", "error", err)
-			_ = update(":x: Failed to retrieve audio.")
+			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
-		if urlError == nil && (info.Type == "playlist" || info.Type == "multi_video") {
-			_ = update(":x: Playlist playback is still pending in this test build.")
+		if _, urlErr := directAudioURL(query); urlErr == nil && (info.Type == "playlist" || info.Type == "multi_video") {
+			_ = updateMusicReply(ctx, e, ":x: Playlist playback is still pending in this test build.")
 			return
 		}
-		track, err := info.first()
+		metadata, err := info.first()
 		if err != nil {
-			_ = update(":x: Failed to retrieve audio.")
+			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
-		if _, err = directAudioURL(track.URL); err != nil {
-			_ = update(":x: Failed to retrieve audio.")
+		if _, err := directAudioURL(metadata.URL); err != nil {
+			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
-		stateNow, present := client.Caches.VoiceState(guild, e.User().ID)
-		if !present || stateNow.ChannelID == nil || *stateNow.ChannelID != channel {
-			_ = update(":x: You changed voice channels. Try the command again.")
+		now, present := client.Caches.VoiceState(guild, e.User().ID)
+		if !present || now.ChannelID == nil || *now.ChannelID != channel {
+			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
 			return
 		}
-		started := false
-		var announcementDone <-chan struct{}
-		httpClient := streamHTTPClient()
-		defer httpClient.CloseIdleConnections()
-		err = playResolvedAudioURL(play, httpClient, track.URL, track.copyOpus(), func() (voice.Conn, error) {
-			state, ok := client.Caches.VoiceState(guild, e.User().ID)
-			if play.Err() != nil {
-				return nil, play.Err()
+		track := &musicTrack{Source: metadata.sourceURL(query), Title: metadata.title(), Duration: metadata.duration(), stream: metadata.URL, copyOpus: metadata.copyOpus()}
+		announce := func(play context.Context, track *musicTrack) {
+			send, cancel := context.WithTimeout(play, 3*time.Second)
+			defer cancel()
+			_, err := client.Rest.CreateMessage(e.Channel().ID(), discord.MessageCreate{Content: musicTrackAnnouncement(track), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(send))
+			if err != nil && run.ctx.Err() == nil {
+				slog.Warn("Could not announce the next music track")
 			}
-			if !ok || state.ChannelID == nil || *state.ChannelID != channel {
-				return nil, errMusicChannelChanged
-			}
-			return client.VoiceManager.CreateConn(guild), nil
-		}, channel, func() {
-			started = true
-			message := musicNowPlaying(track)
-			done := make(chan struct{})
-			announcementDone = done
-			go func() {
-				defer close(done)
-				update, cancel := context.WithTimeout(play, 3*time.Second)
-				defer cancel()
-				_, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(update))
-				outcome.finish(err == nil)
-			}()
-		})
-		if announcementDone != nil {
-			<-announcementDone
 		}
-		if err != nil && play.Err() == nil {
-			slog.Warn("Direct audio playback failed", "started", started)
-			// Python logs a failure after playback starts; it does not replace
-			// the original announcement with an invented continuation error.
-			if started {
+		queued, problem := run.enqueue(track, announce)
+		if problem != "" {
+			_ = updateMusicReply(ctx, e, problem)
+			return
+		}
+		if queued {
+			outcome.finish(updateMusicReply(ctx, e, ":ballot_box_with_check: Added to queue: **"+escapeMarkdown(track.Title)+"** ["+track.Duration+"]") == nil)
+			return
+		}
+		select {
+		case started := <-track.started:
+			if !started {
+				_ = updateMusicReply(ctx, e, ":x: Failed to start playback.")
 				return
 			}
-			failure, cancel := context.WithTimeout(ctx, 3*time.Second)
-			defer cancel()
-			message := ":x: Failed to start playback."
-			if errors.Is(err, errMusicChannelChanged) {
-				message = ":x: You changed voice channels. Try the command again."
-			}
-			_, _ = client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &message}, rest.WithCtx(failure))
+			outcome.finish(updateMusicReply(ctx, e, musicNowPlayingText(track)) == nil)
+		case <-run.ctx.Done():
+			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
 		}
-	}()
+	}) {
+		run.activate()
+		run.finishRequest()
+		outcome.finish(false)
+	}
 }
 
-var errMusicChannelChanged = errors.New("requester changed voice channels")
-
+func updateMusicReply(ctx context.Context, e *events.ApplicationCommandInteractionCreate, text string) error {
+	reply, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &text, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(reply))
+	return err
+}
+func musicTrackAnnouncement(track *musicTrack) string {
+	if track.Duration == "LIVE" {
+		return ":radio: Playing **" + escapeMarkdown(track.Title) + "** on Radio Garden"
+	}
+	return musicNowPlayingText(track)
+}
+func musicNowPlayingText(track *musicTrack) string {
+	return ":notes: Now playing: **" + escapeMarkdown(track.Title) + "** [" + track.Duration + "]"
+}
 func musicNowPlaying(track *musicMetadata) string {
-	return ":notes: Now playing: **" + escapeMarkdown(track.title()) + "** [" + track.duration() + "]"
+	return musicNowPlayingText(&musicTrack{Title: track.title(), Duration: track.duration()})
 }
 
 func handleMusicVoiceState(ctx context.Context, e *events.GuildVoiceStateUpdate, guild snowflake.ID, session *voiceTestSession) {
@@ -201,8 +234,6 @@ func handleMusicVoiceState(ctx context.Context, e *events.GuildVoiceStateUpdate,
 	if channel == 0 || voiceChannelID(e.OldVoiceState) != channel || voiceChannelID(e.VoiceState) == channel {
 		return
 	}
-	// Fresh cache state wins over a delayed leave callback. Other bots count
-	// as members too, matching Python's empty-channel behavior.
 	for state := range e.Client().Caches.VoiceStates(guild) {
 		if voiceChannelID(state) == channel && state.UserID != e.Client().ID() {
 			return
