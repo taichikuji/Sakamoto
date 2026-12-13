@@ -16,6 +16,10 @@ import (
 )
 
 func playAudioURL(ctx context.Context, client *http.Client, streamURL string, connection func() (voice.Conn, error), channel snowflake.ID, started func()) error {
+	return playResolvedAudioURL(ctx, client, streamURL, false, connection, channel, started)
+}
+
+func playResolvedAudioURL(ctx context.Context, client *http.Client, streamURL string, copyOpus bool, connection func() (voice.Conn, error), channel snowflake.ID, started func()) (playErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Limit both startup and an ongoing stall without putting a short total
@@ -27,6 +31,7 @@ func playAudioURL(ctx context.Context, client *http.Client, streamURL string, co
 	if err != nil {
 		return err
 	}
+	req.Header.Set("User-Agent", "Sakamoto (+https://github.com/taichikuji/Sakamoto)")
 	res, err := client.Do(req)
 	if err != nil {
 		return err
@@ -37,10 +42,15 @@ func playAudioURL(ctx context.Context, client *http.Client, streamURL string, co
 	}
 
 	// FFmpeg decodes audio bytes only; it never receives a network URL.
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error",
-		"-protocol_whitelist", "pipe", "-format_whitelist", "mp3,aac,ogg,flac,wav", "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
-		"-ac", "2", "-ar", "48000", "-c:a", "libopus", "-frame_duration", "20",
-		"-page_duration", "100000", "-f", "ogg", "pipe:1")
+	args := []string{"-nostdin", "-v", "error",
+		"-protocol_whitelist", "pipe", "-format_whitelist", "mp3,aac,ogg,flac,wav,matroska,webm,mov", "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1"}
+	if copyOpus {
+		args = append(args, "-c:a", "copy")
+	} else {
+		args = append(args, "-ac", "2", "-ar", "48000", "-c:a", "libopus", "-frame_duration", "20")
+	}
+	args = append(args, "-page_duration", "100000", "-f", "ogg", "pipe:1")
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stdin = res.Body
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -50,6 +60,15 @@ func playAudioURL(ctx context.Context, client *http.Client, streamURL string, co
 		return err
 	}
 	defer func() {
+		// At natural EOF the encoder must also have exited successfully. Do not
+		// turn a failed FFmpeg process into an apparently completed track.
+		if playErr == nil {
+			res.Body.Close()
+			if err := cmd.Wait(); err != nil {
+				playErr = fmt.Errorf("audio process failed: %w", err)
+			}
+			return
+		}
 		cancel()
 		res.Body.Close()
 		cmd.Wait()

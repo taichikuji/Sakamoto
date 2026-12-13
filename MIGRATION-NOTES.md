@@ -1,5 +1,12 @@
 # Migration notes
 
+## Provider streams — 2026-12-13
+
+- Reused the existing HTTP → FFmpeg → paced Opus sender. Only confirmed YouTube 251/Opus uses copy; other formats still transcode into 20 ms frames. FFmpeg receives bytes, never a network URL. Natural EOF now checks the encoder exit code; cancellation closes HTTP, terminates/waits FFmpeg and closes voice. A real encoder-error regression verifies a failed process cannot look like successful completion.
+- The real YouTube URL `https://www.youtube.com/watch?v=dQw4w9WgXcQ` resolved title, duration `3:33` and 251/Opus, then passed 65 seconds / 3,128 frames through the ARM64 HTTP/FFmpeg pipeline on 2026-12-12. Its voice transport was a test stand-in: this is provider evidence, not Discord or audible acceptance. The initially attempted yt-dlp sample video was unavailable; it did not validate playback.
+- The direct Wikimedia piano initially returned HTTP 403 with Go's default User-Agent. The same source returned 200 with Sakamoto identification and with FFmpeg's identification; stream requests now identify Sakamoto with its project URL. The regression checks this header. Default tests/vet/race and native tagged tests/race/vet pass after this fix. The resumed environment retained images/code but not `/tmp` logs; re-run evidence is recorded here rather than assuming old temporary files survive.
+- Re-run on 2026-12-13: the direct piano passed 65 seconds / 3,250 frames with real HTTP/FFmpeg transcoding (`copy=false`); title came from extraction, unavailable duration remained `N/A`. The stand-in transport makes no Discord/listening claim. Live provider tests remain opt-in with `SAKAMOTO_CHECK_MUSIC_URL`; no credentials are needed.
+
 ## URL source resolution — 2026-12-12
 
 - Read pinned `music.py` resolution/play/stop and `_audio_engine.py` admission, announcements and cleanup, plus their focused Python tests. URL metadata preserves title, duration, canonical source URL and copy eligibility; eight cases and eleven Markdown cases come from executing the pinned Python implementation. Now-playing and stop replies were also captured from the original callbacks. No search, queue or radio acceptance is implied.
