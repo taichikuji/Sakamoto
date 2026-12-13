@@ -1,5 +1,12 @@
 # Migration notes
 
+## Radio Garden provider — 2026-12-13
+
+- Read pinned `radio.py` and its shared music admission tests before this slice. Reused the inherited HTTP/search helpers, preserving station IDs/Radio Garden URLs/name lookup, nested/flat channel pages, duplicate-free five-choice autocomplete with subtitles/100-character names, random sampling of at most five distinct places, original station/error texts and single-hop stream probing. HTTP transport is shared; requests are bounded/cancellable; no provider fallback is used.
+- Source-generated parsing/autocomplete fixtures pass. Native tests cover ID-to-search fallback (400/404), per-place transient failures, first-content-block filtering, redirect statuses without following the probe, cancellation and unavailable providers. Existing radio HTTP/FFmpeg regressions still pass. Non-HTTP/invalid IDs cannot become filesystem or arbitrary API paths.
+- Python's `fetch_json` collapses HTTP errors into `None`, which can falsely report no station/places. Go preserves provider failures separately, while retaining actual 200/empty-result messages. This is a documented source bug difference, not silently accepted failure parity. A failed place does not abort the remaining bounded random sample.
+- Actual ARM64 check resolved `Radio Paradise` through Radio Garden to station `RotRqcsC` and its redirect at `stream-tx3.radioparadise.com`, then transcoded 65 seconds / 3,251 frames using real HTTP/FFmpeg. It did not use the inherited hardcoded radio fallback. Voice transport was a stand-in: no Discord, audible radio, slash registration or balloon acceptance is claimed. Default tests/vet/race and complete native tagged tests/race/vet pass. Command/interaction wiring is the next slice.
+
 - A failed `/play` defer now releases its unstarted reservation without joining voice or invoking yt-dlp. The last pending request cancels an unactivated run; another pending requester can still activate and reuse it. Entry-point regression proves no source work/connection and a successful next request. Full default/native tests, vet and race checks pass. This is normal process/request ownership, not a module reload mechanism.
 
 ## Playlists and partial availability — 2026-12-13

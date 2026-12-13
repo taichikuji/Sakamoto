@@ -1,0 +1,207 @@
+{
+  "source_sha": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "command": {
+    "name": "radio",
+    "description": "Play radio stations.",
+    "type": 1,
+    "options": [
+      {
+        "name": "search",
+        "description": "Play a radio station by search, URL, or channel ID.",
+        "type": 1,
+        "options": [
+          {
+            "type": 3,
+            "name": "query",
+            "description": "A station query, radio URL, or channel ID.",
+            "required": true,
+            "autocomplete": true
+          }
+        ]
+      },
+      {
+        "name": "balloon",
+        "description": "Play a random radio station.",
+        "type": 1,
+        "options": []
+      }
+    ],
+    "nsfw": false,
+    "dm_permission": true,
+    "default_member_permissions": null,
+    "contexts": null,
+    "integration_types": null
+  },
+  "input_ids": [
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": " station_id ",
+      "output": "station_id"
+    },
+    {
+      "input": "https://radio.garden/listen/station/abc123?x=1",
+      "output": "abc123"
+    },
+    {
+      "input": "https://www.radio.garden/listen/station/abc123",
+      "output": "abc123"
+    },
+    {
+      "input": "https://example.test/listen/station/abc123",
+      "output": null
+    },
+    {
+      "input": "https://radio.garden/listen/station/abc123/",
+      "output": "abc123"
+    },
+    {
+      "input": "https://RADIO.GARDEN/listen/station/abc123",
+      "output": "abc123"
+    },
+    {
+      "input": "words with spaces",
+      "output": "words with spaces"
+    }
+  ],
+  "hrefs": [
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": "/listen/name/abc123",
+      "output": "abc123"
+    },
+    {
+      "input": "/prefix/listen/name/abc123",
+      "output": "abc123"
+    },
+    {
+      "input": "/listen/name/abc123/",
+      "output": "abc123"
+    },
+    {
+      "input": "https://radio.garden/listen/name/abc123",
+      "output": "abc123"
+    },
+    {
+      "input": "/listen/name",
+      "output": null
+    },
+    {
+      "input": "/listen/name/invalid%2Fid",
+      "output": "invalid%2Fid"
+    }
+  ],
+  "suggestions": {
+    "query": " radio ",
+    "payload": {
+      "hits": {
+        "hits": [
+          {
+            "_source": {
+              "type": "place",
+              "title": "Not a station"
+            }
+          },
+          {
+            "_source": {
+              "page": {
+                "type": "channel",
+                "title": "Radio One",
+                "subtitle": "City",
+                "url": "/listen/radio-one/one"
+              }
+            }
+          },
+          {
+            "_source": {
+              "page": {
+                "type": "channel",
+                "title": "Duplicate",
+                "url": "/listen/duplicate/one"
+              }
+            }
+          },
+          {
+            "_source": {
+              "type": "channel",
+              "title": "Two",
+              "href": "/listen/two/two"
+            }
+          },
+          {
+            "_source": {
+              "type": "channel",
+              "title": "\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09",
+              "url": "/listen/three/three"
+            }
+          },
+          {
+            "_source": {
+              "type": "channel",
+              "title": "Four",
+              "url": "/listen/four/four"
+            }
+          },
+          {
+            "_source": {
+              "type": "channel",
+              "title": "Five",
+              "url": "/listen/five/five"
+            }
+          },
+          {
+            "_source": {
+              "type": "channel",
+              "title": "Six",
+              "url": "/listen/six/six"
+            }
+          }
+        ]
+      }
+    },
+    "choices": [
+      {
+        "name": "Radio One (City)",
+        "value": "one"
+      },
+      {
+        "name": "Two",
+        "value": "two"
+      },
+      {
+        "name": "\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09\u4e09",
+        "value": "three"
+      },
+      {
+        "name": "Four",
+        "value": "four"
+      },
+      {
+        "name": "Five",
+        "value": "five"
+      }
+    ]
+  },
+  "first_search": {
+    "type": "channel",
+    "title": "Radio One",
+    "subtitle": "City",
+    "url": "/listen/radio-one/one"
+  },
+  "resolutions": [
+    {
+      "query": "abc123",
+      "title": "Station",
+      "id": "abc123"
+    },
+    {
+      "query": "radio words",
+      "error": "No radio station found for that query."
+    }
+  ]
+}
