@@ -122,8 +122,9 @@ The native target also exposes the `/play query:<URL>` and `/stop` migration
 candidate, including YouTube text search and the original autocomplete. It
 resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
-now include the original queue, skip and four queue-card controls. They are
-still a candidate without playlists, Stage or source-reconnection parity; real
+include the original queue, skip, four queue-card controls, URL playlists and
+partial availability. They are still a candidate without Stage or
+source-reconnection parity; real
 provider slash-command/listening acceptance is pending. The default text target
 has no extractor or native audio dependency. Inherited radio code remains behind
 the build tag for later review; this launcher does not register or handle it.

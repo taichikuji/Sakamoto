@@ -149,13 +149,45 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
 			return
 		}
+		now, present := client.Caches.VoiceState(guild, e.User().ID)
+		if !present || now.ChannelID == nil || *now.ChannelID != channel {
+			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
+			return
+		}
 		if err != nil {
 			slog.Warn("Audio source resolution failed", "error", err)
 			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
+		announce := func(play context.Context, track *musicTrack) {
+			send, cancel := context.WithTimeout(play, 3*time.Second)
+			defer cancel()
+			_, err := client.Rest.CreateMessage(e.Channel().ID(), discord.MessageCreate{Content: musicTrackAnnouncement(track), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(send))
+			if err != nil && run.ctx.Err() == nil {
+				slog.Warn("Could not announce the next music track")
+			}
+		}
+
 		if _, urlErr := directAudioURL(query); urlErr == nil && (info.Type == "playlist" || info.Type == "multi_video") {
-			_ = updateMusicReply(ctx, e, ":x: Playlist playback is still pending in this test build.")
+			start, count, problem := run.enqueuePlaylist(musicPlaylistEntries(info), announce)
+			if problem != "" {
+				_ = updateMusicReply(ctx, e, problem)
+				return
+			}
+			if start == nil {
+				outcome.finish(updateMusicReply(ctx, e, fmt.Sprintf(":ballot_box_with_check: Added **%d** tracks from the playlist to the queue.", count)) == nil)
+				return
+			}
+			select {
+			case result := <-start.result:
+				if result.track == nil {
+					_ = updateMusicReply(ctx, e, ":x: Failed to start playlist playback.")
+					return
+				}
+				outcome.finish(updateMusicReply(ctx, e, musicPlaylistStarted(result.track, result.queued)) == nil)
+			case <-run.ctx.Done():
+				_ = updateMusicReply(ctx, e, ":x: The voice session ended. Try the command again.")
+			}
 			return
 		}
 		metadata, err := info.first()
@@ -167,20 +199,7 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
 			return
 		}
-		now, present := client.Caches.VoiceState(guild, e.User().ID)
-		if !present || now.ChannelID == nil || *now.ChannelID != channel {
-			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
-			return
-		}
 		track := &musicTrack{Source: metadata.sourceURL(query), Title: metadata.title(), Duration: metadata.duration(), stream: metadata.URL, copyOpus: metadata.copyOpus()}
-		announce := func(play context.Context, track *musicTrack) {
-			send, cancel := context.WithTimeout(play, 3*time.Second)
-			defer cancel()
-			_, err := client.Rest.CreateMessage(e.Channel().ID(), discord.MessageCreate{Content: musicTrackAnnouncement(track), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(send))
-			if err != nil && run.ctx.Err() == nil {
-				slog.Warn("Could not announce the next music track")
-			}
-		}
 		queued, problem := run.enqueue(track, announce)
 		if problem != "" {
 			_ = updateMusicReply(ctx, e, problem)

@@ -14,6 +14,36 @@ type musicTrack struct {
 	stream                  string
 	copyOpus                bool
 	started                 chan bool
+	playlist                *playlistStart
+}
+
+type playlistResult struct {
+	track  *musicTrack
+	queued int
+}
+type playlistStart struct {
+	result    chan playlistResult
+	remaining int
+	reported  bool
+}
+
+func musicPlaylistStarted(track *musicTrack, queued int) string {
+	return fmt.Sprintf(":notes: Started playlist. Now playing: **%s**\n:ballot_box_with_check: Added %d tracks to the queue.", escapeMarkdown(track.Title), queued)
+}
+
+func musicPlaylistEntries(info *musicMetadata) []*musicTrack {
+	tracks := make([]*musicTrack, 0, len(info.Entries))
+	for _, entry := range info.Entries {
+		if entry == nil {
+			continue
+		}
+		source := entry.sourceURL("")
+		if _, err := directAudioURL(source); err != nil {
+			continue
+		}
+		tracks = append(tracks, &musicTrack{Source: source, Title: entry.title(), Duration: entry.duration()})
+	}
+	return tracks
 }
 
 func musicQueueCommands() []discord.SlashCommandCreate {

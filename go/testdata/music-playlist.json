@@ -1,0 +1,65 @@
+{
+  "source_sha": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "cases": [
+    {
+      "name": "start",
+      "current": false,
+      "waiting": 0,
+      "items": 3,
+      "success": true,
+      "accepted": true,
+      "reply": ":notes: Started playlist. Now playing: **\\*\\*Song\\*\\* 0**\n:ballot_box_with_check: Added 2 tracks to the queue.",
+      "queued_count": 2
+    },
+    {
+      "name": "queued",
+      "current": true,
+      "waiting": 0,
+      "items": 3,
+      "success": true,
+      "accepted": true,
+      "reply": ":ballot_box_with_check: Added **3** tracks from the playlist to the queue.",
+      "queued_count": 3
+    },
+    {
+      "name": "partial",
+      "current": true,
+      "waiting": 49,
+      "items": 3,
+      "success": true,
+      "accepted": true,
+      "reply": ":ballot_box_with_check: Added **1** tracks from the playlist to the queue.",
+      "queued_count": 50
+    },
+    {
+      "name": "full",
+      "current": true,
+      "waiting": 50,
+      "items": 3,
+      "success": true,
+      "accepted": false,
+      "reply": ":x: Queue is full (50 items).",
+      "queued_count": 50
+    },
+    {
+      "name": "unplayable",
+      "current": false,
+      "waiting": 0,
+      "items": 0,
+      "success": true,
+      "accepted": false,
+      "reply": ":x: The playlist contains no playable tracks.",
+      "queued_count": 0
+    },
+    {
+      "name": "failed",
+      "current": false,
+      "waiting": 0,
+      "items": 3,
+      "success": false,
+      "accepted": false,
+      "reply": ":x: Failed to start playlist playback.",
+      "queued_count": 2
+    }
+  ]
+}

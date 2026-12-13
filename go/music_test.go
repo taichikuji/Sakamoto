@@ -206,12 +206,14 @@ func musicCommandFixture(t *testing.T, updates chan<- discord.MessageUpdate) *ev
 }
 
 func TestMusicExtractionFailuresRetainOriginalPublicResponse(t *testing.T) {
-	for _, changed := range []bool{false, true} {
-		t.Run(fmt.Sprint("changed_channel=", changed), func(t *testing.T) {
+	for _, tt := range []struct{ changed, valid bool }{{false, false}, {true, true}, {true, false}} {
+		t.Run(fmt.Sprintf("changed_channel=%t/valid_source=%t", tt.changed, tt.valid), func(t *testing.T) {
 			body := "printf '%s' '{}'\n"
 			want := ":x: Failed to retrieve audio."
-			if changed {
+			if tt.valid {
 				body = "printf '%s' '{\"url\":\"https://stream.test/a\"}'\n"
+			}
+			if tt.changed {
 				want = ":x: You changed voice channels. Try the command again."
 			}
 			binary, _ := extractorFixture(t, body)
@@ -219,7 +221,7 @@ func TestMusicExtractionFailuresRetainOriginalPublicResponse(t *testing.T) {
 			defer sources.close()
 			updates := make(chan discord.MessageUpdate, 1)
 			e := musicCommandFixture(t, updates)
-			if changed {
+			if tt.changed {
 				respond := e.Respond
 				e.Respond = func(kind discord.InteractionResponseType, data discord.InteractionResponseData, opts ...rest.RequestOpt) error {
 					e.Client().Caches.RemoveVoiceState(42, 7)

@@ -162,6 +162,41 @@ func (m *musicPlayback) currentRun() *musicRun {
 	defer m.mu.Unlock()
 	return m.active
 }
+
+func (r *musicRun) enqueuePlaylist(tracks []*musicTrack, announce func(context.Context, *musicTrack)) (*playlistStart, int, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closing || r.ctx.Err() != nil {
+		return nil, 0, ":x: The voice session ended. Try the command again."
+	}
+	slots := 50 - len(r.queue)
+	if slots <= 0 {
+		return nil, 0, ":x: Queue is full (50 items)."
+	}
+	if len(tracks) > slots {
+		tracks = tracks[:slots]
+	}
+	if len(tracks) == 0 {
+		return nil, 0, ":x: The playlist contains no playable tracks."
+	}
+	for _, track := range tracks {
+		track.stream = ""
+	}
+	count := len(tracks)
+	var start *playlistStart
+	if r.current == nil && len(r.queue) == 0 {
+		start = &playlistStart{result: make(chan playlistResult, 1), remaining: count}
+		for _, track := range tracks {
+			track.playlist = start
+		}
+		r.current = tracks[0]
+		tracks = tracks[1:]
+	}
+	r.queue = append(r.queue, tracks...)
+	r.announce = announce
+	r.signal()
+	return start, count, ""
+}
 func (r *musicRun) snapshot() (*musicTrack, []*musicTrack, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -336,7 +371,10 @@ func (r *musicRun) run(connection func() voice.Conn) {
 					announce := r.announce
 					r.mu.Unlock()
 					started = true
-					if track.started != nil {
+					if group := track.playlist; group != nil && !group.reported {
+						group.reported = true
+						group.result <- playlistResult{track: track, queued: group.remaining - 1}
+					} else if track.started != nil {
 						track.started <- true
 					} else if announce != nil {
 						announcement.Add(1)
@@ -349,6 +387,13 @@ func (r *musicRun) run(connection func() voice.Conn) {
 		announcement.Wait()
 		if !started && track.started != nil {
 			track.started <- false
+		}
+		if group := track.playlist; !started && group != nil && !group.reported {
+			group.remaining--
+			if group.remaining == 0 {
+				group.reported = true
+				group.result <- playlistResult{}
+			}
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("Music track ended with an error", "error", err)

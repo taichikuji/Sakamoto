@@ -61,3 +61,37 @@ func TestMusicLiveSuggestions(t *testing.T) {
 	}
 	t.Logf("real provider returned %d choices; no Discord interaction in this check", len(choices))
 }
+
+func TestMusicLivePlaylistMetadata(t *testing.T) {
+	query := os.Getenv("SAKAMOTO_CHECK_MUSIC_PLAYLIST")
+	if query == "" {
+		t.Skip("explicit real playlist-provider check only")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	sources := newMusicSources(ctx, "yt-dlp")
+	defer sources.close()
+	info, err := sources.resolve(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Type != "playlist" && info.Type != "multi_video" {
+		t.Fatal("provider did not return a playlist")
+	}
+	tracks := musicPlaylistEntries(info)
+	if len(tracks) == 0 || len(tracks) > 50 {
+		t.Fatalf("valid playlist entries=%d", len(tracks))
+	}
+	first, err := sources.resolve(ctx, tracks[0].Source)
+	if err != nil {
+		t.Fatal("first playlist source could not be resolved", err)
+	}
+	metadata, err := first.first()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := directAudioURL(metadata.URL); err != nil {
+		t.Fatal("first playlist entry has no audio URL")
+	}
+	t.Logf("real playlist: retained=%d first_title=%q duration=%s copy=%t; metadata only, no Discord/playback acceptance", len(tracks), metadata.title(), metadata.duration(), metadata.copyOpus())
+}
