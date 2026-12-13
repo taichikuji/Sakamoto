@@ -86,8 +86,8 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 | --- | --- | --- | --- |
 | `audio.music` | `/play` | `query: str` | URL/search candidate: original registration/autocomplete and pinned metadata/now-playing output match. Native real-provider pipeline, suggestions and cancellation pass. Actual Discord/listening, queue/playlists and controls pending. |
 | `audio.music` | `/stop` | `—` | Original public text compared with Python callback; real command-entry cancellation/awaited cleanup tested. Actual Discord stop and shared radio/music behavior pending. |
-| `audio.music` | `/queue` | `—` | Pending implementation/comparison; local voice prerequisite passed. |
-| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Pending implementation/comparison; local voice prerequisite passed. |
+| `audio.music` | `/queue` | `—` | Six full source embeds and four button labels/styles/order compared; original registration matches. Runtime/session/control wiring and D still pending; not registered yet. |
+| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Original registration/default/minimum compared; runtime controls/cleanup and D pending; not registered yet. |
 | `audio.radio` | `/radio search` | `query: str` | Pending implementation/comparison; local voice prerequisite passed. |
 | `audio.radio` | `/radio balloon` | `—` | Pending implementation/comparison; local voice prerequisite passed. |
 | `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private outcomes and creation/control payloads pass; event/component/modal/restart/race simulations pass. Real Discord room/UI/restart pending. |

@@ -1,5 +1,10 @@
 # Migration notes
 
+## Queue presentation contract — 2026-12-13
+
+- Immediately read pinned queue/skip callbacks, all four `MusicControls` callbacks and their Python tests. Captured six complete queue embeds (empty/current/queued/paused/skipped/queued-only), both registrations, all button labels/styles/order and sixteen title-escaping cases from the original module. Queue access is public without a voice requirement; playback controls require the same voice channel. Skip defaults to one, has minimum one, and cannot exceed current plus queued tracks. Controls expire after ten minutes of inactivity.
+- Reused Steam's already-tested `escape_markdown(as_needed=True)` equivalent by moving it unchanged into `markdown.go`. Complete captured payloads pass alongside existing Steam tests. Presentation helpers are not registered or wired yet: this commit defines the actual UI contract for the pending session/queue implementation, not a migrated command or Discord acceptance.
+
 ## Search and suggestions — 2026-12-13
 
 - Read pinned `play_query_autocomplete`, `search_source`, source-cache handling and focused music tests immediately before this slice. `/play` registration now matches original name, description, required `query`, description and autocomplete flag, without owner/moderator restrictions. Queue/playlists/Stage gaps still prevent full-command equivalence.

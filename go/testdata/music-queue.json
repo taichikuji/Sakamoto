@@ -1,0 +1,322 @@
+{
+  "source_sha": "5d1039043b9af082cbcb14f169cab223f788e858",
+  "commands": [
+    {
+      "name": "queue",
+      "description": "Show the current music queue, up to 10 items.",
+      "type": 1,
+      "options": [],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    },
+    {
+      "name": "skip",
+      "description": "Skip the current song, or multiple songs if specified.",
+      "type": 1,
+      "options": [
+        {
+          "type": 4,
+          "name": "amount",
+          "description": "The amount of songs to skip (defaults to 1).",
+          "required": false,
+          "min_value": 1
+        }
+      ],
+      "nsfw": false,
+      "dm_permission": true,
+      "default_member_permissions": null,
+      "contexts": null,
+      "integration_types": null
+    }
+  ],
+  "cases": [
+    {
+      "name": "empty",
+      "current": null,
+      "queued": [],
+      "paused": false,
+      "skipped": false,
+      "embed": {
+        "footer": {
+          "text": "0 tracks queued \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "The music queue is empty.",
+        "title": "Music queue"
+      }
+    },
+    {
+      "name": "one",
+      "current": {
+        "source": "https://example.test/a",
+        "title": "**track** _title_",
+        "duration": "3:33"
+      },
+      "queued": [],
+      "paused": false,
+      "skipped": false,
+      "embed": {
+        "footer": {
+          "text": "0 tracks queued \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "**Now Playing**\n[\\*\\*track** \\_title_](https://example.test/a) [`3:33`]",
+        "title": "Music queue"
+      }
+    },
+    {
+      "name": "queued",
+      "current": {
+        "source": "https://example.test/a",
+        "title": "**track** _title_",
+        "duration": "3:33"
+      },
+      "queued": [
+        {
+          "source": "https://example.test/0",
+          "title": "first",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/1",
+          "title": "**bold**",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/2",
+          "title": "a_b_c",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/3",
+          "title": "x*y",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/4",
+          "title": "[x](url)",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/5",
+          "title": "## header",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/6",
+          "title": "- list",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/7",
+          "title": "foo\\bar",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/8",
+          "title": "tick`x`",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/9",
+          "title": "x|y|z",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/10",
+          "title": "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5",
+          "duration": "1:00"
+        }
+      ],
+      "paused": false,
+      "skipped": false,
+      "embed": {
+        "footer": {
+          "text": "11 tracks queued \u2022 1 not shown \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "**Now Playing**\n[\\*\\*track** \\_title_](https://example.test/a) [`3:33`]\n\n**Up Next**\n`1.` first [`1:00`]\n`2.` \\*\\*bold** [`1:00`]\n`3.` a\\_b_c [`1:00`]\n`4.` x*y [`1:00`]\n`5.` \\[x](url) [`1:00`]\n`6.` \\## header [`1:00`]\n`7.` \\- list [`1:00`]\n`8.` foo\\\\bar [`1:00`]\n`9.` tick\\`x` [`1:00`]\n`10.` x\\|y|z [`1:00`]",
+        "title": "Music queue"
+      }
+    },
+    {
+      "name": "paused",
+      "current": {
+        "source": "https://example.test/a",
+        "title": "**track** _title_",
+        "duration": "3:33"
+      },
+      "queued": [
+        {
+          "source": "https://example.test/0",
+          "title": "first",
+          "duration": "1:00"
+        }
+      ],
+      "paused": true,
+      "skipped": false,
+      "embed": {
+        "footer": {
+          "text": "1 track queued \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "**Paused**\n[\\*\\*track** \\_title_](https://example.test/a) [`3:33`]\n\n**Up Next**\n`1.` first [`1:00`]",
+        "title": "Music queue"
+      }
+    },
+    {
+      "name": "skipped",
+      "current": {
+        "source": "https://example.test/a",
+        "title": "**track** _title_",
+        "duration": "3:33"
+      },
+      "queued": [
+        {
+          "source": "https://example.test/0",
+          "title": "first",
+          "duration": "1:00"
+        }
+      ],
+      "paused": false,
+      "skipped": true,
+      "embed": {
+        "footer": {
+          "text": "1 track queued \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "Current track skipped.\n\n**Up Next**\n`1.` first [`1:00`]",
+        "title": "Music queue"
+      }
+    },
+    {
+      "name": "onlyqueued",
+      "current": null,
+      "queued": [
+        {
+          "source": "https://example.test/0",
+          "title": "first",
+          "duration": "1:00"
+        },
+        {
+          "source": "https://example.test/1",
+          "title": "**bold**",
+          "duration": "1:00"
+        }
+      ],
+      "paused": false,
+      "skipped": false,
+      "embed": {
+        "footer": {
+          "text": "2 tracks queued \u00b7 Snapshot; buttons control live playback"
+        },
+        "flags": 0,
+        "color": 16724817,
+        "type": "rich",
+        "description": "**Up Next**\n`1.` first [`1:00`]\n`2.` \\*\\*bold** [`1:00`]",
+        "title": "Music queue"
+      }
+    }
+  ],
+  "buttons": [
+    {
+      "label": "Pause / Resume",
+      "style": 2,
+      "disabled": false
+    },
+    {
+      "label": "Skip",
+      "style": 2,
+      "disabled": false
+    },
+    {
+      "label": "Shuffle",
+      "style": 2,
+      "disabled": false
+    },
+    {
+      "label": "Stop & disconnect",
+      "style": 4,
+      "disabled": false
+    }
+  ],
+  "markdown": [
+    {
+      "input": "plain",
+      "output": "plain"
+    },
+    {
+      "input": "**bold** _under_",
+      "output": "\\*\\*bold** \\_under_"
+    },
+    {
+      "input": "x*y",
+      "output": "x*y"
+    },
+    {
+      "input": "a_b_c",
+      "output": "a\\_b_c"
+    },
+    {
+      "input": "```code```",
+      "output": "\\`\\`\\`code```"
+    },
+    {
+      "input": "~~strike~~",
+      "output": "\\~\\~strike~~"
+    },
+    {
+      "input": "||spoiler||",
+      "output": "\\|\\|spoiler||"
+    },
+    {
+      "input": ">>> quoted",
+      "output": "\\>>> quoted"
+    },
+    {
+      "input": "- list",
+      "output": "\\- list"
+    },
+    {
+      "input": "[x](url)",
+      "output": "\\[x](url)"
+    },
+    {
+      "input": "foo\\bar",
+      "output": "foo\\\\bar"
+    },
+    {
+      "input": "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5",
+      "output": "\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5\u65e5"
+    },
+    {
+      "input": "__x__",
+      "output": "\\_\\_x__"
+    },
+    {
+      "input": "*a**b*",
+      "output": "\\*a\\*\\*b*"
+    },
+    {
+      "input": "a\n# heading",
+      "output": "a\n\\# heading"
+    },
+    {
+      "input": "x|y|z",
+      "output": "x\\|y|z"
+    }
+  ]
+}
