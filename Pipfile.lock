@@ -1153,12 +1153,12 @@
         },
         "yt-dlp": {
             "hashes": [
-                "sha256:3001cfa50c0f272c708a4c4b309fbfd0548334ae85b09d5488e338d878c62a75",
-                "sha256:68889fa4cd4a5fc89487cd0c53bb7e33ec1ec8213df249604a6a6bb7adde1992"
+                "sha256:76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974",
+                "sha256:972667be758bdcecc53a45bd8cadd16b90f36acc8d8e3678bda3edbb7fe44b0a"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.11'",
-            "version": "==2026.12.6"
+            "version": "==2026.12.12"
         }
     },
     "develop": {
