@@ -123,6 +123,16 @@ async def test_bot_starts_without_steam_and_exposes_core_commands(
         assert bot.tree.get_command("help") is not help_command
         assert bot.tree.get_command("help") is not None
 
+        old_music = bot.get_cog("MusicCog")
+        heartbeat = bot._health_heartbeat.get_task()
+        await reload_command.callback(
+            reload_command.binding, interaction, "audio.music"
+        )
+        assert bot.get_cog("MusicCog") is not old_music
+        assert bot.get_cog("MusicCog").engine is old_music.engine
+        assert not old_music.cache_enabled
+        assert bot._health_heartbeat.get_task() is heartbeat
+
     assert session.closed
     assert not bot.health_file.exists()
 

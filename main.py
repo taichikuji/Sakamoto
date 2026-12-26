@@ -71,12 +71,13 @@ class Sakamoto(commands.Bot):
             Path(path) if (path := environ.get("SAKAMOTO_HEALTH_FILE")) else None
         )
         self._gateway_ready = False
+        self._closing = False
 
     def _update_health(self) -> None:
         if self.health_file is None:
             return
         try:
-            if self._gateway_ready and self.is_ready():
+            if self._gateway_ready and self.is_ready() and not self._closing:
                 self.health_file.touch()
             else:
                 self.health_file.unlink(missing_ok=True)
@@ -124,12 +125,15 @@ class Sakamoto(commands.Bot):
         self._update_health()
 
     async def close(self):
+        self._closing = True
         self._health_heartbeat.cancel()
         self._gateway_ready = False
         self._update_health()
-        if self.session:
-            await self.session.close()
-        await super().close()
+        try:
+            if self.session:
+                await self.session.close()
+        finally:
+            await super().close()
         logger.info("Session closed!")
 
 

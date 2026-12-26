@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -87,3 +88,56 @@ async def test_gateway_healthcheck_tracks_readiness_reconnect_and_stalls(
         await bot.on_resumed()
         assert healthy()
     assert not healthy()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event", ["on_ready", "on_resumed"])
+async def test_gateway_events_cannot_restore_health_during_close(
+    monkeypatch, tmp_path, event
+):
+    monkeypatch.setenv("TOKEN", "unit-test-token")
+    monkeypatch.setenv("SAKAMOTO_HEALTH_FILE", str(tmp_path / "health"))
+    bot = import_module("main").Sakamoto()
+    closing_http = asyncio.Event()
+    finish_http = asyncio.Event()
+
+    async def close_http():
+        closing_http.set()
+        await finish_http.wait()
+
+    async with bot:
+        bot._ready.set()
+        bot._connection.user = SimpleNamespace(name="Fixture", id=1)
+        monkeypatch.setattr(bot, "change_presence", AsyncMock())
+        await bot.on_resumed()
+        assert bot.health_file.exists()
+        bot.session = SimpleNamespace(close=close_http)
+        closing = asyncio.create_task(bot.close())
+        try:
+            await asyncio.wait_for(closing_http.wait(), timeout=2)
+            assert not bot.health_file.exists()
+            await getattr(bot, event)()
+            await bot._health_heartbeat()
+            assert not bot.health_file.exists()
+        finally:
+            finish_http.set()
+            await closing
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [RuntimeError, asyncio.CancelledError])
+async def test_http_close_failure_still_closes_discord(monkeypatch, tmp_path, error):
+    monkeypatch.setenv("TOKEN", "unit-test-token")
+    monkeypatch.setenv("SAKAMOTO_HEALTH_FILE", str(tmp_path / "health"))
+    bot = import_module("main").Sakamoto()
+    async with bot:
+        bot._ready.set()
+        await bot.on_resumed()
+        bot.session = SimpleNamespace(close=AsyncMock(side_effect=error))
+        try:
+            with pytest.raises(error):
+                await bot.close()
+            assert bot.is_closed()
+            assert not bot.health_file.exists()
+        finally:
+            bot.session = None

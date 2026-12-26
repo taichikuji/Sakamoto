@@ -1,5 +1,13 @@
 import logging
-from asyncio import Future, TimerHandle, create_task, gather, get_running_loop, shield
+from asyncio import (
+    CancelledError,
+    Future,
+    TimerHandle,
+    create_task,
+    gather,
+    get_running_loop,
+    shield,
+)
 from time import perf_counter, time
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import parse_qs, urlparse
@@ -362,6 +370,9 @@ class MusicCog(commands.Cog):
                 None, self.search_source, query
             )
             outcome = "ok"
+        except CancelledError:
+            outcome = "cancelled"
+            raise
         finally:
             logger.info(
                 "music_source_lookup outcome=%s elapsed_ms=%.0f",

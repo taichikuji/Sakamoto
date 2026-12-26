@@ -372,3 +372,183 @@ async def test_lookup_failure_logs_timing_without_source_url(monkeypatch, caplog
         assert "example.test" not in caplog.text
     finally:
         cog.cog_unload()
+
+
+@pytest.mark.asyncio
+async def test_lookup_cancellation_is_not_logged_as_extraction_failure(
+    monkeypatch, caplog
+):
+    caplog.set_level(logging.INFO)
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
+    extraction = asyncio.get_running_loop().create_future()
+    executor = Mock(return_value=extraction)
+    monkeypatch.setattr(
+        music, "get_running_loop", lambda: SimpleNamespace(run_in_executor=executor)
+    )
+    request = asyncio.create_task(cog.resolve_source("https://example.test/secret"))
+    try:
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        executor.assert_called_once()
+        next(iter(cog.source_lookups.values())).cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        assert "music_source_lookup outcome=cancelled elapsed_ms=" in caplog.text
+        assert "outcome=failed" not in caplog.text
+        assert "example.test" not in caplog.text
+        assert not cog.source_cache
+    finally:
+        request.cancel()
+        await asyncio.gather(request, return_exceptions=True)
+        cog.cog_unload()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unload", [False, True])
+async def test_shared_lookup_keeps_one_timer_and_respects_cache_lifecycle(
+    monkeypatch, caplog, unload
+):
+    caplog.set_level(logging.INFO)
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
+    loop = asyncio.get_running_loop()
+    extraction = loop.create_future()
+    executor = Mock(return_value=extraction)
+    monkeypatch.setattr(
+        music,
+        "get_running_loop",
+        lambda: SimpleNamespace(run_in_executor=executor, call_later=loop.call_later),
+    )
+    monkeypatch.setattr(music, "perf_counter", Mock(side_effect=[1.0, 3.0]))
+    info = {
+        "title": "Fixture",
+        "url": "https://example.test/stream?expire=9999999999",
+        "webpage_url": "https://example.test/source",
+    }
+    first = asyncio.create_task(cog.resolve_source("Fixture"))
+    second = asyncio.create_task(cog.resolve_source("fixture"))
+    try:
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        executor.assert_called_once()
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert not extraction.cancelled()
+        if unload:
+            cog.cog_unload()
+        extraction.set_result(info)
+        assert await second is info
+        if unload:
+            assert not cog.source_cache
+            assert cog.cache_expiry is None
+        else:
+            assert await cog.resolve_source("fixture") is info
+            assert await cog.resolve_source(info["webpage_url"]) is info
+            assert cog.source_cache["fixture"][0] == cog.stream_valid_until(info["url"])
+        assert [
+            r.message for r in caplog.records if "music_source_lookup" in r.message
+        ] == ["music_source_lookup outcome=ok elapsed_ms=2000"]
+        assert "example.test" not in caplog.text
+    finally:
+        first.cancel()
+        second.cancel()
+        await asyncio.gather(first, second, return_exceptions=True)
+        cog.cog_unload()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "interruption", ["stop", "reconnect", "supersede", "disconnect"]
+)
+async def test_interrupted_queue_refresh_emits_no_started_metric(
+    monkeypatch, caplog, interruption
+):
+    caplog.set_level(logging.INFO)
+    engine = _audio_engine.AudioEngine(SimpleNamespace(loop=asyncio.get_running_loop()))
+    voice = Mock(spec=VoiceClient)
+    voice.is_connected.return_value = True
+    channel = SimpleNamespace(send=AsyncMock())
+    engine.sessions[1] = _audio_engine.PlaybackSession(voice, command_channel=channel)
+    extraction = asyncio.get_running_loop().create_future()
+
+    async def refresh(_source):
+        return await extraction
+
+    source = Mock()
+    monkeypatch.setattr(_audio_engine, "FFmpegOpusAudio", source)
+    item = _audio_engine.QueueItem(
+        "https://example.test/source", "Fixture", "1:00", refresh_stream=refresh
+    )
+    transition = asyncio.create_task(engine.play_next_track_and_announce(1, item))
+    try:
+        await asyncio.sleep(0)
+        if interruption == "stop":
+            await engine.disconnect_and_cleanup(1)
+        elif interruption == "reconnect":
+            engine.sessions[1] = _audio_engine.PlaybackSession(Mock(spec=VoiceClient))
+        elif interruption == "supersede":
+            assert await engine.play_song(
+                1,
+                _audio_engine.QueueItem(
+                    "source", "New", "1:00", stream_url="https://example.test/new"
+                ),
+            )
+        else:
+            voice.is_connected.return_value = False
+        extraction.set_result(("https://example.test/stream", True))
+        await transition
+        assert source.call_count == (1 if interruption == "supersede" else 0)
+        channel.send.assert_not_awaited()
+        assert "queue_transition_started" not in caplog.text
+    finally:
+        transition.cancel()
+        await asyncio.gather(transition, return_exceptions=True)
+        await engine.disconnect_and_cleanup(1)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_queue_transitions_have_independent_timers(
+    monkeypatch, caplog
+):
+    caplog.set_level(logging.INFO)
+    engine = _audio_engine.AudioEngine(SimpleNamespace(loop=asyncio.get_running_loop()))
+    pending = {
+        str(guild): asyncio.get_running_loop().create_future() for guild in (1, 2)
+    }
+
+    async def refresh(source):
+        return await pending[source]
+
+    monkeypatch.setattr(_audio_engine, "FFmpegOpusAudio", Mock())
+    monkeypatch.setattr(
+        _audio_engine, "perf_counter", Mock(side_effect=[1.0, 2.0, 4.0, 7.0])
+    )
+    transitions = []
+    for guild in (1, 2):
+        voice = Mock(spec=VoiceClient)
+        voice.is_connected.return_value = True
+        engine.sessions[guild] = _audio_engine.PlaybackSession(voice)
+        item = _audio_engine.QueueItem(
+            str(guild), "Fixture", "1:00", refresh_stream=refresh
+        )
+        transitions.append(
+            asyncio.create_task(engine.play_next_track_and_announce(guild, item))
+        )
+    try:
+        await asyncio.sleep(0)
+        for guild, transition in zip((1, 2), transitions, strict=True):
+            pending[str(guild)].set_result(("https://example.test/stream", True))
+            await transition
+            engine.sessions[guild].voice_client.play.assert_called_once()
+        assert [
+            r.message for r in caplog.records if "queue_transition_started" in r.message
+        ] == [
+            "queue_transition_started guild=1 elapsed_ms=3000",
+            "queue_transition_started guild=2 elapsed_ms=5000",
+        ]
+    finally:
+        for transition in transitions:
+            transition.cancel()
+        await asyncio.gather(*transitions, return_exceptions=True)
+        for guild in (1, 2):
+            await engine.disconnect_and_cleanup(guild)

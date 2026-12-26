@@ -40,8 +40,8 @@ Pending Temporary Rejoin Bans persist in SQLite so their cleanup survives a bot 
 
 ## Operations and measurement
 
-- The Docker healthcheck tracks a readiness-aware event-loop heartbeat, not external DNS or HTTP reachability. It expires after 45 seconds; disconnect clears it and resume restores it. Docker marks unhealthy containers but does not automatically restart them solely for that reason.
-- `music_source_lookup` measures real extraction calls (including executor wait), not cache hits. `queue_transition_started` measures the time from choosing a queued entry until voice playback accepts it, not audible silence. Keep these timers free of stream URLs; review measurements before adding speculative prefetch.
+- The Docker healthcheck tracks a readiness-aware event-loop heartbeat, not external DNS or HTTP reachability. It expires after 45 seconds; disconnect clears it and resume restores it. Shutdown prevents late gateway events from restoring health. Docker marks unhealthy containers but does not automatically restart them solely for that reason.
+- `music_source_lookup` measures extraction attempts (including executor wait), not cache hits. `outcome=cancelled` measures time until cancellation, which does not imply the worker thread has stopped or the provider failed. `queue_transition_started` measures the time from choosing a queued entry until voice playback accepts it, not audible silence. Keep these timers free of stream URLs; review measurements before adding speculative prefetch.
 
 ## Music runtime behavior
 
