@@ -38,6 +38,11 @@ Pending Temporary Rejoin Bans persist in SQLite so their cleanup survives a bot 
 - Prefer the smallest working implementation, existing code, standard-library or platform features, and no new dependency unless it provides a demonstrated benefit. Do not remove an intentional feature merely because it adds code.
 - Use a regular Discord bot until actual guild scale warrants sharding; do not enable sharding only as a precaution.
 
+## Operations and measurement
+
+- The Docker healthcheck tracks a readiness-aware event-loop heartbeat, not external DNS or HTTP reachability. It expires after 45 seconds; disconnect clears it and resume restores it. Docker marks unhealthy containers but does not automatically restart them solely for that reason.
+- `music_source_lookup` measures real extraction calls (including executor wait), not cache hits. `queue_transition_started` measures the time from choosing a queued entry until voice playback accepts it, not audible silence. Keep these timers free of stream URLs; review measurements before adding speculative prefetch.
+
 ## Music runtime behavior
 
 - yt-dlp resolves media outside the event loop; only compact playback metadata is cached, with a 256-entry cap and automatic expiry.

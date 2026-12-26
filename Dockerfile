@@ -16,7 +16,8 @@ FROM python:3.14-slim
 
 # Keep unbuffered if want more logs, keep buffered if want more performance
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    SAKAMOTO_HEALTH_FILE=/tmp/sakamoto-health
 
 WORKDIR /usr/src/app
 
@@ -42,7 +43,8 @@ COPY --chown=sakamoto:sakamoto extensions ./extensions/
 
 USER sakamoto
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD ["python", "-c", "import socket; socket.create_connection(('discord.com', 443), timeout=5)"]
+# Docker marks a disconnected or stalled bot unhealthy; this does not restart it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["python", "-c", "import os, sys, time; from pathlib import Path; p = Path(os.environ['SAKAMOTO_HEALTH_FILE']); sys.exit(not (p.is_file() and 0 <= time.time() - p.stat().st_mtime < 45))"]
 
 CMD ["python", "./main.py"]

@@ -1,6 +1,6 @@
 import logging
 from asyncio import Future, TimerHandle, create_task, gather, get_running_loop, shield
-from time import time
+from time import perf_counter, time
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import parse_qs, urlparse
 
@@ -355,7 +355,19 @@ class MusicCog(commands.Cog):
         return await shield(lookup)
 
     async def _lookup_source(self, query: str, key: str, is_url: bool) -> dict:
-        info = await get_running_loop().run_in_executor(None, self.search_source, query)
+        started = perf_counter()
+        outcome = "failed"
+        try:
+            info = await get_running_loop().run_in_executor(
+                None, self.search_source, query
+            )
+            outcome = "ok"
+        finally:
+            logger.info(
+                "music_source_lookup outcome=%s elapsed_ms=%.0f",
+                outcome,
+                (perf_counter() - started) * 1000,
+            )
         is_playlist = is_url and info.get("_type") in [
             "playlist",
             "multi_video",

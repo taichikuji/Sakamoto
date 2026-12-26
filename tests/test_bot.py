@@ -18,6 +18,7 @@ async def test_bot_starts_without_steam_and_exposes_core_commands(
 ):
     monkeypatch.setenv("TOKEN", "unit-test-token")
     monkeypatch.delenv("STEAM_TOKEN", raising=False)
+    monkeypatch.setenv("SAKAMOTO_HEALTH_FILE", str(tmp_path / "health"))
     bot = import_module("main").Sakamoto()
     bot.db_path = str(tmp_path / "sakamoto.sqlite")
 
@@ -25,6 +26,7 @@ async def test_bot_starts_without_steam_and_exposes_core_commands(
         await bot.setup_hook()
         session = bot.session
         assert session is not None and not session.closed
+        assert bot._health_heartbeat.is_running()
         assert "extensions.integrations.steam" not in bot.extensions
         assert await bot.tree.interaction_check(SimpleNamespace(guild_id=1))
         assert not await bot.tree.interaction_check(SimpleNamespace(guild_id=None))
@@ -122,6 +124,7 @@ async def test_bot_starts_without_steam_and_exposes_core_commands(
         assert bot.tree.get_command("help") is not None
 
     assert session.closed
+    assert not bot.health_file.exists()
 
 
 @pytest.mark.asyncio

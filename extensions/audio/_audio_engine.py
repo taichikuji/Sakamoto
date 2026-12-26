@@ -4,6 +4,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from random import shuffle
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from discord import (
@@ -236,8 +237,14 @@ class AudioEngine:
     async def play_next_track_and_announce(
         self, guild_id: int, item: QueueItem
     ) -> None:
+        started = perf_counter()
         if not await self.play_song(guild_id, item):
             return
+        logger.info(
+            "queue_transition_started guild=%s elapsed_ms=%.0f",
+            guild_id,
+            (perf_counter() - started) * 1000,
+        )
 
         session = self.sessions.get(guild_id)
         if session and session.command_channel:

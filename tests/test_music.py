@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -9,7 +10,8 @@ from extensions.audio import _audio_engine, music
 
 
 @pytest.mark.asyncio
-async def test_play_queues_the_next_song_and_stop_disconnects(monkeypatch):
+async def test_play_queues_the_next_song_and_stop_disconnects(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
     voice = Mock(spec=VoiceClient)
     voice.is_connected.return_value = True
     voice.is_paused.return_value = False
@@ -76,6 +78,22 @@ async def test_play_queues_the_next_song_and_stop_disconnects(monkeypatch):
         assert voice.play.call_count == 2
         assert source.call_args.args == (tracks["Second song"]["url"],)
         assert source.call_args.kwargs["codec"] is None
+        lookups = [
+            record
+            for record in caplog.records
+            if "music_source_lookup" in record.message
+        ]
+        transitions = [
+            record
+            for record in caplog.records
+            if "queue_transition_started" in record.message
+        ]
+        assert len(lookups) == 2  # Cached queue refresh performs no extraction.
+        assert all("outcome=ok" in record.message for record in lookups)
+        assert len(transitions) == 1
+        assert all(
+            "example.test" not in record.message for record in lookups + transitions
+        )
 
         await cog.stop.callback(cog, interaction)
         voice.disconnect.assert_awaited_once()
@@ -339,3 +357,18 @@ async def test_queue_buttons_update_the_same_message(monkeypatch):
         "queue is empty"
         in interaction.message.edit.await_args.kwargs["embed"].description
     )
+
+
+@pytest.mark.asyncio
+async def test_lookup_failure_logs_timing_without_source_url(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    cog = music.MusicCog(SimpleNamespace(add_listener=Mock()))
+    lookup = Mock(side_effect=ValueError("fixture"))
+    monkeypatch.setattr(cog, "search_source", lookup)
+    try:
+        with pytest.raises(ValueError):
+            await cog.resolve_source("https://example.test/secret")
+        assert "music_source_lookup outcome=failed elapsed_ms=" in caplog.text
+        assert "example.test" not in caplog.text
+    finally:
+        cog.cog_unload()
