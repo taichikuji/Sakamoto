@@ -40,22 +40,24 @@ function update_script() {
 
   msg_info "Installing Python 3.14"
   $STD apt-get install -y curl
-  if ! command -v uv >/dev/null 2>&1; then
-    bash -o pipefail -c 'curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL=/usr/local/bin sh'
-  fi
+  bash -o pipefail -c 'curl -LsSf https://astral.sh/uv/0.14.0/install.sh | env UV_UNMANAGED_INSTALL=/usr/local/bin sh'
   $STD uv python install 3.14
   msg_ok "Python 3.14 installed"
 
   msg_info "Updating Sakamoto"
   cd /opt/Sakamoto
   $STD git pull --ff-only
-  if pipenv --venv >/dev/null 2>&1 && ! pipenv run python -c 'import sys; assert sys.version_info[:2] == (3, 14)'; then
-    $STD pipenv --rm
-  fi
-  $STD pipenv --python "$(uv python find --managed-python 3.14)" install --deploy
+  $STD uv sync --locked --no-dev --managed-python
   msg_ok "Sakamoto updated"
 
   msg_info "Restarting Sakamoto service"
+  mkdir -p /etc/systemd/system/Sakamoto.service.d
+  cat > /etc/systemd/system/Sakamoto.service.d/uv.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/opt/Sakamoto/.venv/bin/python main.py
+EOF
+  systemctl daemon-reload
   systemctl restart Sakamoto
   msg_ok "Sakamoto service restarted"
 
@@ -70,10 +72,6 @@ msg_info "Installing Sakamoto dependencies"
 $STD lxc-attach -n "$CTID" -- bash -c "\
   apt-get update && \
   apt-get install -y \
-    python3 \
-    python3-pip \
-    python3-venv \
-    pipenv \
     git \
     curl \
     ffmpeg \
@@ -85,7 +83,7 @@ msg_ok "Sakamoto dependencies installed"
 
 msg_info "Installing Python 3.14"
 $STD lxc-attach -n "$CTID" -- bash -o pipefail -c "\
-  curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL=/usr/local/bin sh && \
+  curl -LsSf https://astral.sh/uv/0.14.0/install.sh | env UV_UNMANAGED_INSTALL=/usr/local/bin sh && \
   uv python install 3.14"
 msg_ok "Python 3.14 installed"
 
@@ -96,7 +94,7 @@ msg_ok "Sakamoto repository cloned"
 
 msg_info "Installing Python packages"
 $STD lxc-attach -n "$CTID" -- bash -c "\
-  cd /opt/Sakamoto && pipenv --python \"\$(uv python find --managed-python 3.14)\" install --deploy"
+  cd /opt/Sakamoto && uv sync --locked --no-dev --managed-python"
 msg_ok "Python packages installed"
 
 msg_info "Setting up Sakamoto service"
@@ -110,7 +108,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/opt/Sakamoto
 EnvironmentFile=/opt/Sakamoto/.env
-ExecStart=/usr/bin/pipenv run python main.py
+ExecStart=/opt/Sakamoto/.venv/bin/python main.py
 Restart=on-failure
 RestartSec=10
 

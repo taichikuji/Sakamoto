@@ -6,7 +6,7 @@ Inspect the code and tests you will change. Read `CONTEXT.md` for behavior and m
 
 - Make the smallest complete change. Avoid unrelated refactors and behavior changes. Add dependencies only when they materially simplify the solution.
 - Never expose or commit secrets. Commit or push only when asked.
-- Use Pipenv for dependencies and commands (`pipenv sync`, `pipenv run ...`).
+- Use uv for dependencies and commands (`uv sync --locked`, `uv run --locked ...`). Commit `uv.lock` with dependency changes.
 - Keep Discord code asynchronous and nonblocking. Reuse the bot's `aiohttp.ClientSession`.
 - Keep optional integrations isolated so their failure does not break core slash commands or voice.
 - Avoid unnecessary CPU, memory, network, and background work. Stop temporary workers, including Buildx builders, after use; keep caches that reduce expensive requests.

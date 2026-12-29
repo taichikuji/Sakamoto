@@ -11,8 +11,8 @@ on:
       - main
     paths:
       - 'Dockerfile'
-      - 'Pipfile'
-      - 'Pipfile.lock'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'main.py'
       - 'extensions/**'
 

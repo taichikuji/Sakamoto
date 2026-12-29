@@ -1,0 +1,21 @@
+[project]
+name = "sakamoto"
+version = "0.0.0"
+requires-python = "==3.14.*"
+dependencies = [
+    "aiohttp",
+    "aiosqlite",
+    "davey>=0.1.6,<0.2",
+    "discord.py[voice]",
+    "yt-dlp",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.uv]
+package = false

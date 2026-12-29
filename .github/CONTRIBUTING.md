@@ -5,12 +5,16 @@ Be respectful and constructive. Report bugs and propose features through the pro
 ## Setup
 
 ```bash
-pipenv install --dev
+uv sync --locked
 export TOKEN='YOUR_DISCORD_BOT_TOKEN'
-pipenv run python main.py
+uv run --locked python main.py
 ```
 
-Create the token in the [Discord Developer Portal](https://discord.com/developers/applications). Use `pipenv run ...` for project commands.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/); it provisions Python 3.14 and creates the project's `.venv`. Create the token in the [Discord Developer Portal](https://discord.com/developers/applications). Use `uv run --locked ...` for project commands.
+
+If configuration is in `.env`, use `uv run --locked --env-file .env python main.py`; uv does not load that file automatically.
+
+Declare runtime dependencies in `pyproject.toml` with `uv add <package>` and development dependencies with `uv add --dev <package>`. Use `uv lock --upgrade-package <package>` for a targeted update. Commit `pyproject.toml` and `uv.lock` together when both change. The `davey>=0.1.6,<0.2` bound is intentional for Discord voice compatibility.
 
 ## Changes and tests
 
@@ -21,8 +25,9 @@ Create the token in the [Discord Developer Portal](https://discord.com/developer
 Run the code-quality checks with:
 
 ```bash
-pipenv run ruff check .
-pipenv run ruff format --check .
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest -q
 ```
 
 ## Pull requests

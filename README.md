@@ -8,7 +8,7 @@ This project has come a long way. Originally called Miia-Py, then Ui-Py.
   <img src="media/icon.webp" width="150" alt="Sakamoto icon"><br>
   <img src="https://img.shields.io/github/license/taichikuji/Sakamoto?color=FF3351&logo=github" alt="License">
   <img src="https://img.shields.io/github/commit-activity/w/taichikuji/Sakamoto?label=commits&logo=github" alt="Commit activity">
-  <a href="Pipfile"><img src="https://img.shields.io/badge/dependencies-Pipfile-blue?logo=github" alt="Dependencies: Pipfile"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/dependencies-uv-blue?logo=uv" alt="Dependencies: uv"></a>
 </p>
 
 ## Run
@@ -46,10 +46,16 @@ Prebuilt images are available as `ghcr.io/taichikuji/sakamoto:latest`; they can 
 ## Develop
 
 ```bash
-pipenv install --dev
+uv sync --locked
 export TOKEN='YOUR_DISCORD_BOT_TOKEN'
-pipenv run python main.py
+uv run --locked python main.py
 ```
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first. It manages Python 3.14 and the project's `.venv`; `uv sync --locked` includes development tools. For a runtime-only installation, use `uv sync --locked --no-dev` and run `.venv/bin/python main.py`.
+
+Existing local checkouts can switch with `uv sync --locked`; environments stored outside the checkout are no longer used. Docker builds install only runtime packages from `uv.lock`; uv is not included in the final image.
+
+uv does not load `.env` automatically. To use it locally, run `uv run --locked --env-file .env python main.py` instead of exporting the variables. Docker Compose and the Proxmox service keep their existing environment-file configuration.
 
 See the [contribution guide](.github/CONTRIBUTING.md), [domain context](CONTEXT.md), and [wiki](https://github.com/taichikuji/Sakamoto/wiki/).
 
@@ -92,4 +98,4 @@ Extensions live in `extensions/`, grouped by responsibility:
 
 ## Dependencies
 
-Can be seen @ [Pipfile](https://github.com/taichikuji/Sakamoto/blob/main/Pipfile)
+Declared in [pyproject.toml](pyproject.toml) and locked in [uv.lock](uv.lock).
