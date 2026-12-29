@@ -5,13 +5,12 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize("sync_fails", [False, True])
-def test_proxmox_update_switches_service_only_after_locked_sync(tmp_path, sync_fails):
+@pytest.mark.parametrize("scenario", ["legacy", "failed", "current", "custom"])
+def test_proxmox_update_switches_service_only_after_locked_sync(tmp_path, scenario):
     script = Path("proxmox/sakamoto.sh").read_text()
-    updater = (
-        "function update_script() {"
-        + script.split("function update_script() {", 1)[1].split("\nstart\n", 1)[0]
-    )
+    updater = script[
+        script.index("function update_script()") : script.index("\nstart\n")
+    ]
     checkout = tmp_path / "Sakamoto"
     checkout.mkdir()
     (checkout / ".env").write_text("TOKEN=fixture\n")
@@ -19,6 +18,15 @@ def test_proxmox_update_switches_service_only_after_locked_sync(tmp_path, sync_f
     database = checkout / "data" / "sakamoto.sqlite"
     database.write_bytes(b"fixture")
     systemd = tmp_path / "systemd"
+    override = systemd / "Sakamoto.service.d" / "uv.conf"
+    override.parent.mkdir(parents=True)
+    override.write_text("[Service]\nEnvironment=KEEP=1\n")
+    unit = systemd / "Sakamoto.service"
+    current = f"{checkout}/.venv/bin/python main.py"
+    command = {"current": current, "custom": "/usr/local/bin/start-bot"}.get(
+        scenario, "/usr/bin/pipenv run python main.py"
+    )
+    unit.write_text(f"[Service]\nExecStart={command}\nRestart=on-failure\n")
     updater = updater.replace("/opt/Sakamoto", str(checkout)).replace(
         "/etc/systemd/system", str(systemd)
     )
@@ -42,26 +50,27 @@ systemctl() { printf 'systemctl %s\\n' "$*" >> "$CALLS"; }
 """
     result = subprocess.run(
         ["bash", "-c", mocks + updater + "\nupdate_script\n"],
-        env={**os.environ, "CALLS": str(calls), "SYNC_FAILS": str(int(sync_fails))},
+        env={
+            **os.environ,
+            "CALLS": str(calls),
+            "SYNC_FAILS": str(int(scenario == "failed")),
+        },
         capture_output=True,
         text=True,
         timeout=10,
     )
-    unit = systemd / "Sakamoto.service.d" / "uv.conf"
     commands = calls.read_text().splitlines()
     assert "uv sync --locked --no-dev --managed-python" in commands
-    if sync_fails:
-        assert result.returncode != 0
-        assert not unit.exists()
-        assert not any(command.startswith("systemctl ") for command in commands)
+    assert (result.returncode != 0) == (scenario == "failed"), result.stderr
+    expected = current if scenario == "legacy" else command
+    assert unit.read_text() == f"[Service]\nExecStart={expected}\nRestart=on-failure\n"
+    assert override.read_text() == "[Service]\nEnvironment=KEEP=1\n"
+    actions = [c for c in commands if c.startswith("systemctl ")]
+    if scenario == "failed":
+        assert not actions
+    elif scenario == "legacy":
+        assert actions == ["systemctl daemon-reload", "systemctl restart Sakamoto"]
     else:
-        assert result.returncode == 0, result.stderr
-        assert unit.read_text() == (
-            f"[Service]\nExecStart=\nExecStart={checkout}/.venv/bin/python main.py\n"
-        )
-        assert commands[-2:] == [
-            "systemctl daemon-reload",
-            "systemctl restart Sakamoto",
-        ]
+        assert actions == ["systemctl restart Sakamoto"]
     assert (checkout / ".env").read_text() == "TOKEN=fixture\n"
     assert database.read_bytes() == b"fixture"

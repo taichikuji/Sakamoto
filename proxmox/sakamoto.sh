@@ -51,13 +51,11 @@ function update_script() {
   msg_ok "Sakamoto updated"
 
   msg_info "Restarting Sakamoto service"
-  mkdir -p /etc/systemd/system/Sakamoto.service.d
-  cat > /etc/systemd/system/Sakamoto.service.d/uv.conf <<'EOF'
-[Service]
-ExecStart=
-ExecStart=/opt/Sakamoto/.venv/bin/python main.py
-EOF
-  systemctl daemon-reload
+  local unit=/etc/systemd/system/Sakamoto.service
+  if grep -Fxq 'ExecStart=/usr/bin/pipenv run python main.py' "$unit"; then
+    sed -i 's|^ExecStart=/usr/bin/pipenv run python main[.]py$|ExecStart=/opt/Sakamoto/.venv/bin/python main.py|' "$unit"
+    systemctl daemon-reload
+  fi
   systemctl restart Sakamoto
   msg_ok "Sakamoto service restarted"
 
