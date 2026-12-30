@@ -12,3 +12,7 @@ updates:
     allow:
       - dependency-type: "direct"
     open-pull-requests-limit: 10
+    ignore:
+      # Remove once discord.py supports davey >=0.2 (Sakamoto #235).
+      - dependency-name: "davey"
+        versions: [">=0.2"]
