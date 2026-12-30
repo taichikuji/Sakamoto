@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -79,18 +78,18 @@ func aniPages(results []aniResult, kind string, cached, rank bool) []discord.Emb
 	return pages
 }
 
-func configureAniList(ctx context.Context, guild func() snowflake.ID, pager *messagePager) []bot.ConfigOpt {
+func configureAniList(ctx context.Context, guild func() snowflake.ID, pager *messagePager) []listener {
 	client := newAniList(integrationHTTP, "https://graphql.anilist.co")
 	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && guild() != 0 && *id == guild() }
-	return []bot.ConfigOpt{
-		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+	return []listener{
+		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
 			if !ok || !inGuild(e.GuildID()) || data.CommandName() != "anilist" || data.SubCommandName == nil {
 				return
 			}
 			go runAniList(ctx, e, data, client, pager)
 		}),
-		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
+		listen(func(e *events.AutocompleteInteractionCreate) {
 			if !inGuild(e.GuildID()) || e.Data.CommandName != "anilist" || e.Data.SubCommandName == nil {
 				return
 			}

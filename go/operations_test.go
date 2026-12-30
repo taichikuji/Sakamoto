@@ -64,6 +64,7 @@ func TestApplicationOwnerParityAndCoalescing(t *testing.T) {
 }
 
 type simulatedGuildCommands struct {
+	commands     []discord.ApplicationCommandCreate
 	guild        snowflake.ID
 	calls        int
 	globals      []discord.ApplicationCommand
@@ -94,6 +95,7 @@ func (s *simulatedGuildCommands) SetGlobalCommands(application snowflake.ID, com
 	return s.globals, nil
 }
 func (s *simulatedGuildCommands) SetGuildCommands(_ snowflake.ID, guild snowflake.ID, commands []discord.ApplicationCommandCreate, _ ...rest.RequestOpt) ([]discord.ApplicationCommand, error) {
+	s.commands = commands
 	s.guild = guild
 	s.calls++
 	s.operations = append(s.operations, "guild")
@@ -141,6 +143,23 @@ func TestCommandReconciliationDoesNotReportSuccessAfterCleanupFailure(t *testing
 	} {
 		if _, err := replaceTestGuildCommands(t.Context(), api, developmentApplication, developmentGuild, operationCommands()); err == nil || api.calls != 0 {
 			t.Fatal("guild registration continued after global cleanup failed")
+		}
+	}
+}
+
+func TestGuildRegistrationInheritsPythonTreeContexts(t *testing.T) {
+	api := &simulatedGuildCommands{}
+	commands := append(operationCommands(), infoCommand(), helpCommand())
+	if _, err := replaceTestGuildCommands(t.Context(), api, 1, 42, commands); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range api.commands {
+		slash := cmd.(discord.SlashCommandCreate)
+		if !reflect.DeepEqual(slash.Contexts, []discord.InteractionContextType{discord.InteractionContextTypeGuild}) {
+			t.Errorf("%s missing guild context", slash.Name)
+		}
+		if slash.Name == "shutdown" && slash.Description != "Shuts down the bot gracefully." {
+			t.Errorf("shutdown description=%q", slash.Description)
 		}
 	}
 }

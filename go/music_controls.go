@@ -36,7 +36,7 @@ func (m *musicPlayback) close() {
 	}
 	m.mu.Unlock()
 	if run != nil {
-		m.slot.stopIfCurrent(run.channel, run.done)
+		m.slot.cancelIfCurrent(run.done)
 		<-run.done
 	}
 	m.jobs.Wait()
@@ -173,7 +173,7 @@ func (m *musicPlayback) component(e *events.ComponentInteractionCreate, guild sn
 		m.componentError(e, ":x: The bot is not connected to a voice channel.")
 		return
 	}
-	if *state.ChannelID != run.channel {
+	if *state.ChannelID != run.voiceChannel() {
 		m.componentError(e, ":x: You must be in the same voice channel as the bot to use this command.")
 		return
 	}
@@ -205,7 +205,7 @@ func (m *musicPlayback) component(e *events.ComponentInteractionCreate, guild sn
 		_ = e.CreateMessage(discord.MessageCreate{Content: ":track_next: Skipped."}, rest.WithCtx(reply))
 		m.editView(view, current, false)
 	case "stop":
-		if !m.slot.stopIfCurrent(run.channel, run.done) {
+		if !m.slot.stopIfCurrent(run.voiceChannel(), run.done) {
 			m.componentError(e, ":x: The voice session ended. Try the command again.")
 			return
 		}

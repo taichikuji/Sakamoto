@@ -18,6 +18,7 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 )
 
 func radioInteraction(t *testing.T, client *bot.Client, sub, query string, respond func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error) *events.ApplicationCommandInteractionCreate {
@@ -74,6 +75,43 @@ func radioProviderFixture(t *testing.T, m *musicPlayback, api *musicTestAPI, mod
 	t.Cleanup(server.Close)
 	m.garden = &gardenClient{http: server.Client(), api: server.URL}
 	return calls
+}
+
+func TestAudioRequestRechecksBotChannelAfterAcknowledgement(t *testing.T) {
+	for _, command := range []string{"play", "radio"} {
+		t.Run(command, func(t *testing.T) {
+			m, client, api, opens := musicControlFixture(t)
+			client.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: 9}})
+			ack := func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error {
+				return nil
+			}
+			first := musicCommandEvent(t, client, "play", "first", ack)
+			handleMusic(t.Context(), first, 42, first.SlashCommandInteractionData(), m)
+			expectMusicReply(t, api, ":notes: Now playing: **Track** [1:00]")
+			channel := snowflake.ID(45)
+			client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 8, ChannelID: &channel})
+			move := func(kind discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+				if kind != discord.InteractionResponseTypeDeferredCreateMessage || data != nil {
+					t.Error("public defer changed")
+				}
+				dispatchMusicBotMove(t, client, m.slot, 43, 45)
+				return nil
+			}
+			if command == "radio" {
+				radioProviderFixture(t, m, api, "start")
+				e := radioInteraction(t, client, "search", "station", move)
+				handleRadio(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
+			} else {
+				e := musicCommandEvent(t, client, "play", "second", move)
+				handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
+			}
+			expectMusicReply(t, api, ":x: I am already playing in another voice channel.")
+			current, queued, _ := m.currentRun().snapshot()
+			if current == nil || len(queued) != 0 || opens.Load() != 1 {
+				t.Fatal("old-channel request changed moved playback")
+			}
+		})
+	}
 }
 func TestRadioCommandMatchesPinnedPython(t *testing.T) {
 	data, err := os.ReadFile("testdata/radio.json")

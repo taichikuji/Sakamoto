@@ -209,6 +209,64 @@ func TestMusicPlayQueueControlsAndStopThroughInteractions(t *testing.T) {
 	}
 }
 
+func TestMusicControlsAndNewRequestsFollowBotMoveWithoutAnotherPlayer(t *testing.T) {
+	m, client, api, opens := musicControlFixture(t)
+	client.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: 9}})
+	ack := func(kind discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+		if kind != discord.InteractionResponseTypeDeferredCreateMessage || data != nil {
+			t.Error("public defer changed")
+		}
+		return nil
+	}
+	first := musicCommandEvent(t, client, "play", "first", ack)
+	handleMusic(t.Context(), first, 42, first.SlashCommandInteractionData(), m)
+	expectMusicReply(t, api, ":notes: Now playing: **Track** [1:00]")
+	run := m.currentRun()
+	queue := musicCommandEvent(t, client, "queue", "queue", func(discord.InteractionResponseType, discord.InteractionResponseData, ...rest.RequestOpt) error {
+		return nil
+	})
+	if ok, err := m.showQueue(queue); !ok || err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	var view *musicView
+	for _, v := range m.views {
+		view = v
+	}
+	m.mu.Unlock()
+	channel := snowflake.ID(45)
+	var destination discord.GuildVoiceChannel
+	if err := json.Unmarshal([]byte(`{"id":"45","guild_id":"42","type":2}`), &destination); err != nil {
+		t.Fatal(err)
+	}
+	client.Caches.AddChannel(destination)
+	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 8, ChannelID: &channel})
+	dispatchMusicBotMove(t, client, m.slot, 43, 45)
+	if run.ctx.Err() != nil || m.currentRun() != run || run.voiceChannel() != 45 {
+		t.Fatal("populated move stopped or replaced playback")
+	}
+	rejected := false
+	wrong := musicControlEvent(t, client, view.id, "pause", 7, func(_ discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+		msg := data.(discord.MessageCreate)
+		rejected = msg.Flags == discord.MessageFlagEphemeral && msg.Content == ":x: You must be in the same voice channel as the bot to use this command."
+		return nil
+	})
+	m.component(wrong, 42)
+	if !rejected {
+		t.Fatal("old channel could control moved bot")
+	}
+	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 7, ChannelID: &channel})
+	second := musicCommandEvent(t, client, "play", "second", ack)
+	handleMusic(t.Context(), second, 42, second.SlashCommandInteractionData(), m)
+	expectMusicReply(t, api, ":ballot_box_with_check: Added to queue: **Track** [1:00]")
+	stop := musicControlEvent(t, client, view.id, "stop", 7, ack)
+	m.component(stop, 42)
+	expectMusicReply(t, api, ":stop_button: Stopped and disconnected.")
+	if opens.Load() != 1 || m.currentRun() != nil {
+		t.Fatal("move duplicated player or stop failed")
+	}
+}
+
 func TestMusicQueueEmptyIsPublicWithoutVoice(t *testing.T) {
 	m, client, _, _ := musicControlFixture(t)
 	client.Caches.RemoveVoiceState(42, 7)

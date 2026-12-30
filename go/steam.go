@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -40,6 +39,9 @@ func developmentSteamKey() string {
 	}
 	key, err := os.ReadFile("/run/secrets/dev_steam_token")
 	if err != nil {
+		if !developmentProbes && os.IsNotExist(err) {
+			return strings.TrimSpace(os.Getenv("STEAM_TOKEN"))
+		}
 		return ""
 	}
 	return strings.TrimSpace(string(key))
@@ -229,8 +231,8 @@ func steamCommand() discord.SlashCommandCreate {
 		discord.ApplicationCommandOptionSubCommand{Name: "lobby", Description: "Get a Steam lobby invite link if you're in a joinable game."},
 	}}
 }
-func configureSteam(ctx context.Context, guild func() snowflake.ID, c *steamClient) bot.ConfigOpt {
-	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureSteam(ctx context.Context, guild func() snowflake.ID, c *steamClient) listener {
+	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if !ok || data.CommandName() != "steam" || data.SubCommandName == nil || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
 			return

@@ -36,7 +36,7 @@ func TestReplyOnlyInConfiguredGuild(t *testing.T) {
 		name, guild, command string
 		want                 bool
 	}{
-		{"test guild", `"42"`, commandName, true},
+		{"test guild", `"42"`, commandName, developmentProbes},
 		{"another guild", `"99"`, commandName, false},
 		{"direct message", "null", commandName, false},
 		{"info in test guild", `"42"`, "info", true},
@@ -141,8 +141,8 @@ func TestSelectTestGuild(t *testing.T) {
 }
 
 func TestReplyReportsDiscordFailure(t *testing.T) {
-	event := &events.ApplicationCommandInteractionCreate{}
-	if err := json.Unmarshal([]byte(`{"guild_id":"42","data":{"type":1,"name":"sakamoto-go"}}`), &event.ApplicationCommandInteraction); err != nil {
+	event := &events.ApplicationCommandInteractionCreate{GenericEvent: events.NewGenericEvent(&bot.Client{Caches: cache.New()}, 0, 0)}
+	if err := json.Unmarshal([]byte(`{"guild_id":"42","data":{"type":1,"name":"info"}}`), &event.ApplicationCommandInteraction); err != nil {
 		t.Fatal(err)
 	}
 	want := errors.New("Discord response failed")

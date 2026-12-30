@@ -24,10 +24,30 @@ import (
 const commandName = "sakamoto-go"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
+		if !healthy(os.Getenv("SAKAMOTO_HEALTH_FILE"), time.Now()) {
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if len(os.Args) > 1 && os.Args[1] == "--snapshot" {
+		if len(os.Args) != 4 {
+			slog.Error("Usage: sakamoto-go --snapshot SOURCE DESTINATION")
+			os.Exit(2)
+		}
+		if err := snapshotDatabase(ctx, os.Args[2], os.Args[3]); err != nil {
+			slog.Error("SQLite snapshot failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	token := os.Getenv("SAKAMOTO_GO_TOKEN")
+	if token == "" && !developmentProbes {
+		token = os.Getenv("TOKEN")
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--token-file" {
 		secret, err := os.ReadFile("/run/secrets/dev_token")
 		if err != nil {
@@ -65,120 +85,172 @@ func run(ctx context.Context, token, guild string) error {
 	}
 	owners := &applicationOwners{}
 	db, dbErr := openMigrationDatabase("data/sakamoto-go.sqlite")
-	var stats *analyticsStore
 	if dbErr != nil {
 		slog.Warn("Development database unavailable; persistence features disabled")
 	} else {
 		defer db.Close()
-		stats, dbErr = newAnalytics(db)
-		if dbErr != nil {
-			slog.Warn("Command analytics unavailable")
-		} else {
-			activeAnalytics.Store(stats)
-			defer func() { activeAnalytics.Store(nil); stats.close() }()
-		}
-	}
-
-	commands := []discord.SlashCommandCreate{
-		{Name: commandName, Description: "Check that the experimental Go bot is online."},
-		infoCommand(),
 	}
 	readyGuilds := make(chan []discord.UnavailableGuild, 1)
 	var selected atomic.Uint64
 	testGuild := func() snowflake.ID { return snowflake.ID(selected.Load()) }
-	voiceCommands, voiceOpts, waitForVoice := configureVoice(ctx, testGuild)
 	pager := newMessagePager(ctx, testGuild)
+	l := &loader{ctx: ctx}
+	voiceOpts, waitForVoice := configureVoice(ctx, testGuild, l)
+	info := []discord.SlashCommandCreate{infoCommand()}
+	if developmentProbes {
+		info = append(info, discord.SlashCommandCreate{Name: commandName, Description: "Check that the experimental Go bot is online."})
+	}
+	l.add("general.info", info, func(ctx context.Context, x *extension) error {
+		x.listeners = []listener{listen(func(event *events.ApplicationCommandInteractionCreate) {
+			if ctx.Err() == nil && reply(event, testGuild(), startedAt) != nil {
+				slog.Warn("could not reply to Sakamoto-Go command")
+			}
+		})}
+		return nil
+	})
+	l.add("general.help", []discord.SlashCommandCreate{helpCommand()}, func(ctx context.Context, x *extension) error {
+		x.listeners = configureHelp(ctx, testGuild, l.commands, pager)
+		return nil
+	})
+	l.add("integrations.anilist", []discord.SlashCommandCreate{anilistCommand()}, func(ctx context.Context, x *extension) error {
+		x.listeners = configureAniList(ctx, testGuild, pager)
+		return nil
+	})
+	l.add("moderation.clear", []discord.SlashCommandCreate{clearCommand()}, func(ctx context.Context, x *extension) error {
+		x.listeners = []listener{configureClear(ctx, testGuild)}
+		return nil
+	})
+	l.add("core.loader", loaderCommands(), func(ctx context.Context, x *extension) error {
+		x.listeners = []listener{l.handler(testGuild, owners)}
+		return nil
+	})
+	for _, cmd := range operationCommands() {
+		l.add("core."+cmd.Name, []discord.SlashCommandCreate{cmd}, func(ctx context.Context, x *extension) error {
+			x.listeners = []listener{configureOperations(cmd.Name, ctx, shutdown, testGuild, l.commands, owners)}
+			if cmd.Name == "sync" {
+				x.listeners = append(x.listeners, configurePrefixSync(ctx, testGuild, l.commands, owners)...)
+			}
+			return nil
+		})
+	}
+	l.add("core.analytics", []discord.SlashCommandCreate{analyticsCommand()}, func(ctx context.Context, x *extension) error {
+		if dbErr != nil {
+			return dbErr
+		}
+		stats, err := newAnalytics(db)
+		if err != nil {
+			return err
+		}
+		activeAnalytics.Store(stats)
+		x.close = func() { activeAnalytics.CompareAndSwap(stats, nil); stats.close() }
+		x.listeners = []listener{configureAnalytics(ctx, testGuild, l.commands, owners, stats)}
+		return nil
+	})
+	l.add("community.redirect", nil, func(ctx context.Context, x *extension) error {
+		x.listeners = configureRedirect(ctx, testGuild)
+		return nil
+	})
+	l.add("integrations.steam", []discord.SlashCommandCreate{steamCommand()}, func(ctx context.Context, x *extension) error {
+		steam, err := newSteam(ctx, db, developmentSteamKey())
+		if err != nil {
+			return err
+		}
+		x.listeners = []listener{configureSteam(ctx, testGuild, steam)}
+		return nil
+	})
+	l.add("moderation.honeypot", []discord.SlashCommandCreate{honeypotCommand()}, func(ctx context.Context, x *extension) error {
+		honey, err := newHoneypot(ctx, db)
+		if err != nil {
+			return err
+		}
+		x.stateMu = &honey.mu
+		x.close = honey.close
+		x.listeners = configureHoneypot(ctx, testGuild, honey)
+		return nil
+	})
+	l.add("community.lobby", []discord.SlashCommandCreate{lobbyCommand()}, func(ctx context.Context, x *extension) error {
+		store, err := newLobbyStore(ctx, db)
+		if err != nil {
+			return err
+		}
+		runtime := newLobbyRuntime(ctx, testGuild, store)
+		x.stateMu = runtime
+		x.close = runtime.close
+		x.ready = func(c *bot.Client) { runtime.ready.Add(1); runtime.reconcile(c) }
+		x.listeners = append(runtime.options(), configureLobbySettings(ctx, testGuild, store))
+		return nil
+	})
+	l.add("moderation.votekick", []discord.SlashCommandCreate{votekickCommand()}, func(ctx context.Context, x *extension) error {
+		rejoin, err := newRejoinBans(ctx, db)
+		if err != nil {
+			return err
+		}
+		votes := newVotekickRuntime(ctx, testGuild, rejoin)
+		x.stateMu = &rejoin.mu
+		x.close = votes.close
+		x.ready = func(c *bot.Client) { votes.ready.Store(true); votes.resumeBans(c) }
+		x.listeners = votes.options()
+		return nil
+	})
 	var client *bot.Client
+	var cacheReady atomic.Bool
 	opts := []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds), gateway.WithPresenceOpts(gateway.WithListeningActivity("Use /help to view all commands!"), gateway.WithOnlineStatus(discord.OnlineStatusOnline))),
-		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds)),
+		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates, gateway.IntentGuildMessages, gateway.IntentMessageContent), gateway.WithPresenceOpts(gateway.WithListeningActivity("Use /help to view all commands!"), gateway.WithOnlineStatus(discord.OnlineStatusOnline))),
+		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagVoiceStates, cache.FlagMembers), cache.WithMemberCachePolicy(func(member discord.Member) bool {
+			// GuildCreate caches members before voice states. Prune after the snapshot.
+			return !cacheReady.Load() || client != nil && cachedVoiceChannel(client, member.GuildID, member.User.ID) != 0
+		})),
 		bot.WithEventListenerFunc(func(event *events.Ready) {
+			cacheReady.Store(false)
+			l.ready(nil)
+			l.dispatch(event)
 			select {
 			case readyGuilds <- event.Guilds:
 			default:
 			}
 		}),
-		bot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
-			if err := reply(event, testGuild(), startedAt); err != nil {
-				slog.Warn("could not reply to Sakamoto-Go command")
+		bot.WithEventListenerFunc(func(event *events.GuildsReady) {
+			cacheReady.Store(true)
+			event.Client().Caches.MemberCache().RemoveIf(func(guild snowflake.ID, member discord.Member) bool {
+				return cachedVoiceChannel(event.Client(), guild, member.User.ID) == 0
+			})
+			if testGuild() != 0 {
+				l.ready(event.Client())
 			}
 		}),
+		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
+			if e.VoiceState.ChannelID == nil {
+				e.Client().Caches.RemoveMember(e.VoiceState.GuildID, e.VoiceState.UserID)
+			}
+			l.dispatch(e)
+		}),
+		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) { l.dispatch(e) }),
+		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) { l.dispatch(e) }),
+		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) { l.dispatch(e) }),
+		bot.WithEventListenerFunc(func(e *events.ModalSubmitInteractionCreate) { l.dispatch(e) }),
+		bot.WithEventListenerFunc(func(e *events.MessageCreate) { l.dispatch(e) }),
+		pager.listener(),
 	}
-	commands = append(commands, voiceCommands...)
-	commands = append(commands, helpCommand())
-	commands = append(commands, anilistCommand())
-	commands = append(commands, clearCommand())
-	commands = append(commands, operationCommands()...)
-	if stats != nil {
-		commands = append(commands, analyticsCommand())
-	}
-	opts = append(opts, pager.listener())
-	opts = append(opts, configureAniList(ctx, testGuild, pager)...)
-	opts = append(opts, configureHelp(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, pager)...)
 	opts = append(opts, voiceOpts...)
-	opts = append(opts, configureClear(ctx, testGuild))
-	opts = append(opts, configureOperations(ctx, shutdown, testGuild, func() []discord.SlashCommandCreate { return commands }, owners))
-	opts = append(opts, configurePrefixSync(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners)...)
-	if stats != nil {
-		opts = append(opts, configureAnalytics(ctx, testGuild, func() []discord.SlashCommandCreate { return commands }, owners, stats))
-	}
-	opts = append(opts, configureRedirect(ctx, testGuild)...)
-	steam, steamErr := newSteam(ctx, db, developmentSteamKey())
-	if steamErr != nil {
-		slog.Info("Steam integration unavailable", "reason", steamErr.Error())
-	} else {
-		commands = append(commands, steamCommand())
-		opts = append(opts, configureSteam(ctx, testGuild, steam))
-	}
-	honey, honeyErr := newHoneypot(ctx, db)
-	if honeyErr != nil {
-		slog.Warn("Honeypot unavailable; core commands remain enabled")
-	} else {
-		commands = append(commands, honeypotCommand())
-		opts = append(opts, configureHoneypot(ctx, testGuild, honey)...)
-	}
-	lobbies, lobbyErr := newLobbyStore(ctx, db)
-	var lobbyService *lobbyRuntime
-	if lobbyErr != nil {
-		slog.Warn("Lobby configuration unavailable; core commands remain enabled")
-	} else {
-		commands = append(commands, lobbyCommand())
-		opts = append(opts, configureLobbySettings(ctx, testGuild, lobbies))
-		lobbyService = newLobbyRuntime(ctx, testGuild, lobbies)
-		opts = append(opts, lobbyService.options()...)
-	}
-	var votes *votekickRuntime
-	rejoin, voteErr := newRejoinBans(ctx, db)
-	if voteErr != nil {
-		slog.Warn("Voice Votekick unavailable; core commands remain enabled")
-	} else {
-		votes = newVotekickRuntime(ctx, testGuild, rejoin)
-		commands = append(commands, votekickCommand())
-		opts = append(opts, votes.options(func() *bot.Client { return client })...)
-	}
+	healthPath := os.Getenv("SAKAMOTO_HEALTH_FILE")
+	updateHealth(healthPath, false)
+	defer func() {
+		shutdown()
+		l.close()
+		waitForVoice()
+		if client != nil {
+			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			client.Close(closeCtx)
+		}
+	}()
 	client, err := disgo.New(token, opts...)
 	if err != nil {
 		return errors.New("could not initialize Discord client; check the test bot token")
 	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		client.Close(closeCtx)
-	}()
-	defer func() {
-		shutdown()
-		waitForVoice()
-		if honey != nil {
-			honey.close()
-		}
-		if lobbyService != nil {
-			lobbyService.close()
-		}
-		if votes != nil {
-			votes.close()
-		}
-	}()
-
+	if !developmentProbes && client.ApplicationID != developmentApplication {
+		return errors.New("migration candidate requires the selected development bot")
+	}
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := client.OpenGateway(startup); err != nil {
@@ -194,13 +266,14 @@ func run(ctx context.Context, token, guild string) error {
 	case <-startup.Done():
 		return fmt.Errorf("wait for Discord's server list: %w", startup.Err())
 	}
+	if !developmentProbes && guildID != developmentGuild {
+		return errors.New("migration candidate requires the selected development guild")
+	}
 	selected.Store(uint64(guildID))
-	if lobbyService != nil {
-		lobbyService.reconcile(client)
+	if cacheReady.Load() {
+		l.ready(client)
 	}
-	if votes != nil {
-		votes.resumeBans(client)
-	}
+	commands := l.commands()
 	synced, err := replaceTestGuildCommands(startup, client.Rest, client.ApplicationID, guildID, commands)
 	if err != nil {
 		return fmt.Errorf("register test server commands: %w", err)
@@ -212,7 +285,13 @@ func run(ctx context.Context, token, guild string) error {
 		slog.Info("Registered Sakamoto-Go command", "guild_id", guildID, "command", "/"+command.Name)
 	}
 	slog.Info("Sakamoto-Go is ready")
-	<-ctx.Done()
+	if healthPath == "" {
+		<-ctx.Done()
+		return nil
+	}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	monitorHealth(ctx, healthPath, func() bool { return client.Gateway.Status() == gateway.StatusReady }, ticker.C)
 	return nil
 }
 

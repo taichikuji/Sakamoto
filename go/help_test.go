@@ -12,6 +12,7 @@ import (
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 )
 
 func TestHelpOutputsMatchPinnedPython(t *testing.T) {
@@ -28,33 +29,43 @@ func TestHelpOutputsMatchPinnedPython(t *testing.T) {
 	if err = json.Unmarshal(input, &cases); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := helpCatalog([]discord.SlashCommandCreate{helpCommand(), clearCommand(), analyticsCommand(), anilistCommand()})
-	if err != nil {
-		t.Fatal(err)
+	guild := func() snowflake.ID { return 42 }
+	commands := func() []discord.SlashCommandCreate {
+		return []discord.SlashCommandCreate{helpCommand(), clearCommand(), analyticsCommand(), anilistCommand()}
 	}
+	listeners := configureHelp(t.Context(), guild, commands, newMessagePager(t.Context(), guild))
 	for _, tt := range cases {
-		var got *discord.Embed
-		private := tt.Name != nil
-		text := ""
-		if tt.Name == nil {
-			page := helpOverview(catalog)[0]
-			got = &page
-		} else {
-			for _, entry := range walkHelp(catalog, "") {
-				if entry.Name == normalizeCommand(*tt.Name) {
-					embed := helpDetail(entry)
-					got = &embed
-					break
-				}
-			}
-			if got == nil {
-				text = fmt.Sprintf("Command `%s` not found.", *tt.Name)
-			}
+		options := "[]"
+		if tt.Name != nil {
+			options = fmt.Sprintf(`[{"type":3,"name":"command_name","value":%q}]`, *tt.Name)
 		}
-		if !reflect.DeepEqual(got, tt.Embed) || private != tt.Private || text != tt.Text {
-			gotJSON, _ := json.Marshal(got)
-			wantJSON, _ := json.Marshal(tt.Embed)
-			t.Errorf("name=%v got %s %q private=%t; want %s %q private=%t", tt.Name, gotJSON, text, private, wantJSON, tt.Text, tt.Private)
+		raw := fmt.Sprintf(`{"guild_id":"42","data":{"type":1,"name":"help","options":%s}}`, options)
+		e := &events.ApplicationCommandInteractionCreate{}
+		if err = json.Unmarshal([]byte(raw), &e.ApplicationCommandInteraction); err != nil {
+			t.Fatal(err)
+		}
+		var replies []discord.MessageCreate
+		e.Respond = func(kind discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+			if kind != discord.InteractionResponseTypeCreateMessage {
+				t.Fatalf("unexpected /help response %v", kind)
+			}
+			replies = append(replies, data.(discord.MessageCreate))
+			return nil
+		}
+		for _, fn := range listeners {
+			fn(e)
+		}
+		if len(replies) != 1 {
+			t.Fatalf("%s got %d replies", options, len(replies))
+		}
+		var embeds []discord.Embed
+		if tt.Embed != nil {
+			embeds = []discord.Embed{*tt.Embed}
+		}
+		got := replies[0]
+		if !reflect.DeepEqual(got.Embeds, embeds) || (got.Flags == discord.MessageFlagEphemeral) != tt.Private || got.Content != tt.Text {
+			payload, _ := json.Marshal(got)
+			t.Errorf("%s unexpected /help reply %s", options, payload)
 		}
 	}
 }
@@ -141,4 +152,26 @@ func TestHelpPaginationOwnerConcurrencyAndExpiry(t *testing.T) {
 			t.Fatal("expiry left a live button")
 		}
 	}
+}
+
+func TestHelpSkipDefaultMatchesPython(t *testing.T) {
+	input, err := os.ReadFile("testdata/music-queue.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct{ Commands []helpEntry }
+	if err = json.Unmarshal(input, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range fixture.Commands {
+		if entry.Name != "skip" {
+			continue
+		}
+		got := helpDetail(entry)
+		if len(got.Fields) != 2 || got.Fields[1].Value != "`amount` (optional) — The amount of songs to skip (defaults to 1). Default: `1`." {
+			t.Fatalf("missing /skip default: %+v", got.Fields)
+		}
+		return
+	}
+	t.Fatal("missing /skip fixture")
 }

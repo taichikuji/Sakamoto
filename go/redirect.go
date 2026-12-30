@@ -7,10 +7,8 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -51,10 +49,9 @@ func redirectChunks(text string) []string {
 	return append(chunks, fixed[start:])
 }
 
-func configureRedirect(ctx context.Context, guild func() snowflake.ID) []bot.ConfigOpt {
-	return []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuildMessages, gateway.IntentMessageContent)),
-		bot.WithEventListenerFunc(func(e *events.MessageCreate) {
+func configureRedirect(ctx context.Context, guild func() snowflake.ID) []listener {
+	return []listener{
+		listen(func(e *events.MessageCreate) {
 			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() || e.Message.Author.Bot {
 				return
 			}

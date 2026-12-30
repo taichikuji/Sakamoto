@@ -86,6 +86,26 @@ func (s *voiceTestSession) stopIfCurrent(channel snowflake.ID, done <-chan struc
 	return true
 }
 
+func (s *voiceTestSession) moveIfCurrent(before, after snowflake.ID, done <-chan struct{}) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.ctx.Err() != nil || after == 0 || s.channel != before || s.done != done {
+		return false
+	}
+	s.channel = after
+	return true
+}
+
+func (s *voiceTestSession) cancelIfCurrent(done <-chan struct{}) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.done != done {
+		return false
+	}
+	s.cancel()
+	return true
+}
+
 func (s *voiceTestSession) end(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,101 +148,140 @@ func (s *observedDAVE) Encrypt(ssrc uint32, frame, encrypted []byte) (int, error
 //go:embed test-tone.opusframes
 var testTone []byte
 
-func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]discord.SlashCommandCreate, []bot.ConfigOpt, func()) {
+func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loader) ([]bot.ConfigOpt, func()) {
 	var session voiceTestSession
 	sources := newMusicSources(ctx, "yt-dlp")
 	music := newMusicPlayback(ctx, &session, sources)
-	listen := func(e *events.ApplicationCommandInteractionCreate) {
-		guildID := testGuild()
-		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
-			return
+	l.add("audio.music", musicCommands(), func(lifetime context.Context, x *extension) error {
+		// Existing playback and requests belong to the shared engine. A new
+		// generation owns its own cache and command entry points.
+		sources.resetCache(lifetime)
+		x.close = func() { sources.disableCache(lifetime) }
+		x.listeners = []listener{
+			listen(func(e *events.ApplicationCommandInteractionCreate) {
+				guild := testGuild()
+				data, ok := e.Data.(discord.SlashCommandInteractionData)
+				if id := e.GuildID(); !ok || guild == 0 || id == nil || *id != guild || lifetime.Err() != nil {
+					return
+				}
+				switch data.CommandName() {
+				case "play", "stop", "queue", "skip":
+					handleMusic(ctx, e, guild, data, music)
+				}
+			}),
+			listen(func(e *events.AutocompleteInteractionCreate) {
+				guild := testGuild()
+				if id := e.GuildID(); guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && e.Data.CommandName == "play" {
+					sources.autocomplete(e, integrationHTTP, musicSuggestURL)
+				}
+			}),
 		}
-		if data.CommandName() == "play" || data.CommandName() == "stop" || data.CommandName() == "queue" || data.CommandName() == "skip" {
-			handleMusic(ctx, e, guildID, data, music)
-			return
+		return nil
+	})
+	l.add("audio.radio", []discord.SlashCommandCreate{radioCommand()}, func(lifetime context.Context, x *extension) error {
+		x.listeners = []listener{
+			listen(func(e *events.ApplicationCommandInteractionCreate) {
+				guild := testGuild()
+				data, ok := e.Data.(discord.SlashCommandInteractionData)
+				if id := e.GuildID(); ok && guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && data.CommandName() == "radio" {
+					handleRadio(ctx, e, guild, data, music)
+				}
+			}),
+			listen(func(e *events.AutocompleteInteractionCreate) {
+				guild := testGuild()
+				if id := e.GuildID(); guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && e.Data.CommandName == "radio" && e.Data.SubCommandName != nil && *e.Data.SubCommandName == "search" {
+					music.radioAutocomplete(e)
+				}
+			}),
 		}
-		if data.CommandName() == "radio" {
-			handleRadio(ctx, e, guildID, data, music)
-			return
-		}
-		switch data.CommandName() {
-		case voiceStopCommandName:
-			state, ok := e.Client().Caches.VoiceState(guildID, e.User().ID)
-			if !ok || state.ChannelID == nil || !session.stop(*state.ChannelID) {
-				voiceReply(ctx, e, "Join the active voice test's channel first.")
+		return nil
+	})
+	if developmentProbes {
+		probe := func(e *events.ApplicationCommandInteractionCreate) {
+			guildID := testGuild()
+			data, ok := e.Data.(discord.SlashCommandInteractionData)
+			if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
 				return
 			}
-			voiceReply(ctx, e, "Stopping the voice test and disconnecting.")
-			return
-		case voiceCommandName:
-		default:
-			return
-		}
-		client := e.Client()
-		state, ok := client.Caches.VoiceState(guildID, e.User().ID)
-		if !ok || state.ChannelID == nil {
-			voiceReply(ctx, e, "Join a voice channel first.")
-			return
-		}
-		channel, ok := client.Caches.Channel(*state.ChannelID)
-		if !ok || channel.Type() != discord.ChannelTypeGuildVoice {
-			voiceReply(ctx, e, "Join a regular voice channel, not a Stage.")
-			return
-		}
-		playCtx, accepted := session.begin(ctx, *state.ChannelID)
-		if !accepted {
-			voiceReply(ctx, e, "A voice test is already running.")
-			return
-		}
-		// Voice.Open needs the gateway to process state updates while it waits.
-		go func() {
-			defer session.end(playCtx)
-
-			ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
-			err := e.DeferCreateMessage(true, rest.WithCtx(ack))
-			cancel()
-			if err != nil || ctx.Err() != nil {
+			switch data.CommandName() {
+			case voiceStopCommandName:
+				state, ok := e.Client().Caches.VoiceState(guildID, e.User().ID)
+				if !ok || state.ChannelID == nil || !session.stop(*state.ChannelID) {
+					voiceReply(ctx, e, "Join the active voice test's channel first.")
+					return
+				}
+				voiceReply(ctx, e, "Stopping the voice test and disconnecting.")
+				return
+			case voiceCommandName:
+			default:
 				return
 			}
+			client := e.Client()
+			state, ok := client.Caches.VoiceState(guildID, e.User().ID)
+			if !ok || state.ChannelID == nil {
+				voiceReply(ctx, e, "Join a voice channel first.")
+				return
+			}
+			channel, ok := client.Caches.Channel(*state.ChannelID)
+			if !ok || channel.Type() != discord.ChannelTypeGuildVoice {
+				voiceReply(ctx, e, "Join a regular voice channel, not a Stage.")
+				return
+			}
+			playCtx, accepted := session.begin(ctx, *state.ChannelID)
+			if !accepted {
+				voiceReply(ctx, e, "A voice test is already running.")
+				return
+			}
+			// Voice.Open needs the gateway to process state updates while it waits.
+			go func() {
+				defer session.end(playCtx)
 
-			result := "Could not prepare the mounted test clip. Check the bot logs."
-			prep, cancel := context.WithTimeout(playCtx, 15*time.Second)
-			audio, name, err := loadMountedTestAudio(prep, "/test-audio")
-			cancel()
-			if err == nil {
-				slog.Info("Voice test starting", "channel_id", *state.ChannelID, "active_players", 1)
-				try, cancel := context.WithTimeout(playCtx, 210*time.Second)
-				err = playTestAudio(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID, audio)
+				ack, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+				err := e.DeferCreateMessage(true, rest.WithCtx(ack))
 				cancel()
-				result = "Sent the " + name + " and requested disconnect."
-				if err != nil {
-					result = "Voice test failed. Check the bot logs and its Connect and Speak permissions."
+				if err != nil || ctx.Err() != nil {
+					return
 				}
-				if errors.Is(err, context.Canceled) {
-					result = "Voice test stopped and disconnected."
-				}
-				slog.Info("Voice test finished", "connection_removed", client.VoiceManager.GetConn(guildID) == nil, "active_players", 0)
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				slog.Warn("Voice test failed", "error", err)
-			}
-			update, cancel := context.WithTimeout(ctx, 3*time.Second)
-			defer cancel()
-			if _, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(),
-				discord.MessageUpdate{Content: &result}, rest.WithCtx(update)); err != nil {
-				slog.Warn("Could not update the voice test reply")
-			}
-		}()
-	}
 
-	return append([]discord.SlashCommandCreate{
-		{Name: voiceCommandName, Description: "Play the mounted local test track in your voice channel."},
-		{Name: voiceStopCommandName, Description: "Stop the local voice test and disconnect."},
-	}, append(musicCommands(), radioCommand())...), []bot.ConfigOpt{
+				result := "Could not prepare the mounted test clip. Check the bot logs."
+				prep, cancel := context.WithTimeout(playCtx, 15*time.Second)
+				audio, name, err := loadMountedTestAudio(prep, "/test-audio")
+				cancel()
+				if err == nil {
+					slog.Info("Voice test starting", "channel_id", *state.ChannelID, "active_players", 1)
+					try, cancel := context.WithTimeout(playCtx, 210*time.Second)
+					err = playTestAudio(try, client.VoiceManager.CreateConn(guildID), *state.ChannelID, audio)
+					cancel()
+					result = "Sent the " + name + " and requested disconnect."
+					if err != nil {
+						result = "Voice test failed. Check the bot logs and its Connect and Speak permissions."
+					}
+					if errors.Is(err, context.Canceled) {
+						result = "Voice test stopped and disconnected."
+					}
+					slog.Info("Voice test finished", "connection_removed", client.VoiceManager.GetConn(guildID) == nil, "active_players", 0)
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				if err != nil {
+					slog.Warn("Voice test failed", "error", err)
+				}
+				update, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				if _, err := client.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(),
+					discord.MessageUpdate{Content: &result}, rest.WithCtx(update)); err != nil {
+					slog.Warn("Could not update the voice test reply")
+				}
+			}()
+		}
+
+		l.add("development.voice", []discord.SlashCommandCreate{
+			{Name: voiceCommandName, Description: "Play the mounted local test track in your voice channel."},
+			{Name: voiceStopCommandName, Description: "Stop the local voice test and disconnect."},
+		}, func(_ context.Context, x *extension) error { x.listeners = []listener{listen(probe)}; return nil })
+	}
+	return []bot.ConfigOpt{
 		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildVoiceStates)),
 		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagChannels, cache.FlagVoiceStates)),
 		bot.WithVoiceManagerConfigOpts(
@@ -238,24 +297,12 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID) ([]disco
 				}
 			})),
 		),
-		bot.WithEventListenerFunc(listen),
 		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) {
 			guild := testGuild()
 			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || !strings.HasPrefix(e.Data.CustomID(), "music:") {
 				return
 			}
 			music.work(func() { music.component(e, guild) })
-		}),
-		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
-			guild := testGuild()
-			if id := e.GuildID(); guild != 0 && id != nil && *id == guild && ctx.Err() == nil && e.Data.CommandName == "radio" && e.Data.SubCommandName != nil && *e.Data.SubCommandName == "search" {
-				music.radioAutocomplete(e)
-				return
-			}
-			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || e.Data.CommandName != "play" {
-				return
-			}
-			sources.autocomplete(e, integrationHTTP, musicSuggestURL)
 		}),
 		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
 			handleMusicVoiceState(ctx, e, testGuild(), &session)

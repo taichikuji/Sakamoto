@@ -11,11 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/cache"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
@@ -70,6 +68,9 @@ func (h *honeypot) settings(guild snowflake.ID) (snowflake.ID, snowflake.ID) {
 func (h *honeypot) set(ctx context.Context, guild, channel snowflake.ID, log bool) (string, bool, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.closed || ctx.Err() != nil {
+		return "", false, context.Canceled
+	}
 	values, other, table := h.channels, h.logs, "honeypot_channels"
 	if log {
 		values, other, table = h.logs, h.channels, "honeypot_log_channels"
@@ -99,11 +100,11 @@ func (h *honeypot) set(ctx context.Context, guild, channel snowflake.ID, log boo
 	}
 	return fmt.Sprintf(":white_check_mark: <#%s> is the honeypot. Messages from human members other than the server owner trigger a softban and recent-message cleanup.", channel), true, nil
 }
-func (h *honeypot) begin(ctx context.Context, guild, user snowflake.ID) bool {
+func (h *honeypot) begin(ctx context.Context, guild, channel, user snowflake.ID) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	key := [2]snowflake.ID{guild, user}
-	if h.closed || ctx.Err() != nil || h.inflight[key] {
+	if h.closed || ctx.Err() != nil || channel == 0 || h.channels[guild] != channel || h.inflight[key] {
 		return false
 	}
 	h.inflight[key] = true
@@ -177,20 +178,6 @@ type honeypotAPI interface {
 	AddBan(snowflake.ID, snowflake.ID, time.Duration, ...rest.RequestOpt) error
 	DeleteBan(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error
 	DeleteMessage(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error
-	CreateMessage(snowflake.ID, discord.MessageCreate, ...rest.RequestOpt) (*discord.Message, error)
-}
-
-// All destructive actions stay simulated in the migration harness, even when
-// configured by a real Discord command. Do not remove this without deployment approval.
-type simulatedHoneypot struct{ honeypotAPI }
-
-func (simulatedHoneypot) AddBan(snowflake.ID, snowflake.ID, time.Duration, ...rest.RequestOpt) error {
-	slog.Info("Simulated honeypot ban; no member changed")
-	return nil
-}
-func (simulatedHoneypot) DeleteBan(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error { return nil }
-func (simulatedHoneypot) DeleteMessage(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error {
-	return nil
 }
 
 func discordFailure(err error) (int, rest.JSONErrorCode, string) {
@@ -252,6 +239,9 @@ func honeypotUnbanFailure(err error) string {
 	return "Unban " + detail + ": " + reason + "; manual unban required."
 }
 func runHoneypotActions(ctx context.Context, api honeypotAPI, guild, channel, message, user snowflake.ID, checks func() banChecks) string {
+	if !moderationEnabled(guild) {
+		return "SIMULATION: no member was banned and no messages were removed."
+	}
 	outcome := "Softbanned; recent messages removed."
 	if err := api.AddBan(guild, user, time.Hour, rest.WithCtx(ctx), rest.WithReason(fmt.Sprintf("Posted in spam honeypot channel %s", channel))); err != nil {
 		outcome = honeypotBanFailure(err, checks())
@@ -315,21 +305,24 @@ func honeypotTrigger(message discord.Message, owner, channel snowflake.ID) bool 
 	return channel != 0 && message.ChannelID == channel && message.Member != nil && !message.Author.Bot && message.Author.ID != owner && (message.Type == discord.MessageTypeDefault || message.Type == discord.MessageTypeReply)
 }
 
-func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeypot) []bot.ConfigOpt {
-	return []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuildMessages)),
-		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeypot) []listener {
+	return []listener{
+		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
 			if !ok || data.CommandName() != "honeypot" || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
 				return
 			}
-			go configureHoneypotChannel(ctx, e, data, h)
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if !h.closed && ctx.Err() == nil {
+				h.workers.Go(func() { configureHoneypotChannel(ctx, e, data, h) })
+			}
 		}),
-		bot.WithEventListenerFunc(func(e *events.MessageCreate) {
+		listen(func(e *events.MessageCreate) {
 			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() {
 				return
 			}
-			channel, log := h.settings(*e.GuildID)
+			channel, _ := h.settings(*e.GuildID)
 			if channel == 0 || channel != e.ChannelID {
 				return
 			}
@@ -337,18 +330,18 @@ func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeyp
 			if !ok || g.OwnerID == 0 || !honeypotTrigger(e.Message, g.OwnerID, channel) {
 				return
 			}
-			if !h.begin(ctx, *e.GuildID, e.Message.Author.ID) {
+			if !h.begin(ctx, *e.GuildID, channel, e.Message.Author.ID) {
 				return
 			}
 			go func() {
 				defer h.end(*e.GuildID, e.Message.Author.ID)
 				work, cancel := context.WithTimeout(ctx, 10*time.Second)
 				defer cancel()
-				api := simulatedHoneypot{e.Client().Rest}
+				api := e.Client().Rest
 				outcome := runHoneypotActions(work, api, *e.GuildID, channel, e.Message.ID, e.Message.Author.ID, func() banChecks {
 					return honeypotBanChecks(work, e.Client().Rest, *e.GuildID, e.Client().ID(), e.Message.Member.RoleIDs)
 				})
-				_, log = h.settings(*e.GuildID)
+				_, log := h.settings(*e.GuildID)
 				if log != 0 {
 					value, err := e.Client().Rest.GetChannel(log, rest.WithCtx(work))
 					target, ok := value.(discord.GuildChannel)
@@ -356,9 +349,9 @@ func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeyp
 						slog.Warn("Honeypot log channel is unavailable in the test guild")
 						return
 					}
-					_, err = api.CreateMessage(log, discord.MessageCreate{Content: fmt.Sprintf("🍯 Honeypot: <@%s> (`%s`) — SIMULATION: %s", e.Message.Author.ID, e.Message.Author.ID, outcome), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
+					_, err = api.CreateMessage(log, discord.MessageCreate{Content: fmt.Sprintf("🍯 Honeypot: <@%s> (`%s`) — %s", e.Message.Author.ID, e.Message.Author.ID, outcome), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
 					if err != nil && ctx.Err() == nil {
-						slog.Warn("Could not post simulated honeypot result")
+						slog.Warn("Could not post honeypot result")
 					}
 				}
 			}()

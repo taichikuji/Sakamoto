@@ -23,6 +23,9 @@ func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.
 	}
 	switch data.CommandName() {
 	case commandName:
+		if !developmentProbes {
+			return nil
+		}
 		err := event.CreateMessage(discord.MessageCreate{
 			Content: "Sakamoto-Go is online.",
 			Flags:   discord.MessageFlagEphemeral,

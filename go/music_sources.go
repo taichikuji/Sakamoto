@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/url"
 	"os/exec"
@@ -169,20 +170,41 @@ type musicLookup struct {
 	finished bool
 }
 type musicSources struct {
-	mu      sync.Mutex
-	ctx     context.Context
-	cancel  context.CancelFunc
-	cache   map[string]cachedMusic
-	order   []string
-	lookups map[string]*musicLookup
-	workers sync.WaitGroup
-	closed  bool
-	binary  string
+	mu         sync.Mutex
+	ctx        context.Context
+	cancel     context.CancelFunc
+	cache      map[string]cachedMusic
+	cacheOwner context.Context
+	order      []string
+	lookups    map[string]*musicLookup
+	workers    sync.WaitGroup
+	closed     bool
+	binary     string
 }
 
 func newMusicSources(ctx context.Context, binary string) *musicSources {
 	ctx, cancel := context.WithCancel(ctx)
 	return &musicSources{ctx: ctx, cancel: cancel, binary: binary, cache: make(map[string]cachedMusic), lookups: make(map[string]*musicLookup)}
+}
+
+func (s *musicSources) resetCache(owner context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cacheOwner = owner
+	s.cache = make(map[string]cachedMusic)
+	s.order = nil
+	clear(s.lookups)
+}
+
+func (s *musicSources) disableCache(owner context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cacheOwner == owner {
+		s.cacheOwner = nil
+		s.cache = nil
+		s.order = nil
+		clear(s.lookups)
+	}
 }
 
 func musicSourceKey(query string) string {
@@ -246,13 +268,22 @@ func (s *musicSources) resolve(ctx context.Context, query string) (*musicMetadat
 func (s *musicSources) lookup(key, query string, call *musicLookup) {
 	defer s.workers.Done()
 	defer call.cancel()
+	started := time.Now()
 	info, err := extractMusicSource(call.ctx, s.binary, query)
+	outcome := "ok"
+	if call.ctx.Err() != nil {
+		outcome = "cancelled"
+	} else if err != nil {
+		outcome = "failed"
+	}
+	slog.Info("music_source_lookup", "outcome", outcome, "elapsed_ms", time.Since(started).Milliseconds())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.lookups[key] == call {
+	current := s.lookups[key] == call
+	if current {
 		delete(s.lookups, key)
 	}
-	if err == nil && call.ctx.Err() == nil && !s.closed {
+	if current && s.cache != nil && err == nil && call.ctx.Err() == nil && !s.closed {
 		now := time.Now()
 		expires := now.Add(15 * time.Minute)
 		_, urlErr := directAudioURL(query)

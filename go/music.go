@@ -137,6 +137,10 @@ func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			_ = updateMusicReply(ctx, e, ":x: You changed voice channels. Try the command again.")
 			return
 		}
+		if run.voiceChannel() != channel {
+			_ = updateMusicReply(ctx, e, ":x: I am already playing in another voice channel.")
+			return
+		}
 		if err != nil {
 			slog.Warn("Audio source resolution failed", "error", err)
 			_ = updateMusicReply(ctx, e, ":x: Failed to retrieve audio.")
@@ -236,6 +240,23 @@ func handleMusicVoiceState(ctx context.Context, e *events.GuildVoiceStateUpdate,
 	if channel == 0 || voiceChannelID(e.OldVoiceState) != channel || voiceChannelID(e.VoiceState) == channel {
 		return
 	}
+	if e.VoiceState.UserID == e.Client().ID() {
+		// Dispatch may overlap a later gateway event. Trust the fresh cache,
+		// not an obsolete move/disconnect, before changing session ownership.
+		latest, _ := e.Client().Caches.VoiceState(guild, e.Client().ID())
+		if voiceChannelID(latest) != voiceChannelID(e.VoiceState) {
+			return
+		}
+		after := voiceChannelID(e.VoiceState)
+		if after == 0 {
+			session.stopIfCurrent(channel, done)
+			return
+		}
+		if !session.moveIfCurrent(channel, after, done) {
+			return
+		}
+		channel = after
+	}
 	for state := range e.Client().Caches.VoiceStates(guild) {
 		if voiceChannelID(state) == channel && state.UserID != e.Client().ID() {
 			return
@@ -249,10 +270,10 @@ func (m *musicPlayback) reserveInteraction(e *events.ApplicationCommandInteracti
 		return nil, ":x: This command must be used in a text channel."
 	}
 	target, ok := e.Client().Caches.Channel(channel)
-	if !ok || target.Type() != discord.ChannelTypeGuildVoice {
-		return nil, ":x: Join a regular voice channel. Stage playback is still pending."
+	if !ok || (target.Type() != discord.ChannelTypeGuildVoice && target.Type() != discord.ChannelTypeGuildStageVoice) {
+		return nil, ":x: You need to be in a voice channel to use this command."
 	}
-	return m.reserve(channel, func() voice.Conn { return m.newConn(e.Client(), guild) })
+	return m.reserve(guild, channel, func() voice.Conn { return m.newConn(e.Client(), guild) })
 }
 func musicAnnouncer(client *bot.Client, channel snowflake.ID) func(context.Context, *musicTrack) {
 	return func(play context.Context, track *musicTrack) {

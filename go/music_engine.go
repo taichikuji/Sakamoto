@@ -36,6 +36,7 @@ type musicPlayback struct {
 }
 
 type musicRun struct {
+	guild                    snowflake.ID
 	owner                    *musicPlayback
 	ctx                      context.Context
 	channel                  snowflake.ID
@@ -73,7 +74,7 @@ func (m *musicPlayback) work(fn func()) bool {
 	return true
 }
 
-func (m *musicPlayback) reserve(channel snowflake.ID, connection func() voice.Conn) (*musicRun, string) {
+func (m *musicPlayback) reserve(guild, channel snowflake.ID, connection func() voice.Conn) (*musicRun, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.active
@@ -87,12 +88,12 @@ func (m *musicPlayback) reserve(channel snowflake.ID, connection func() voice.Co
 			return nil, "A local voice test is already running. Stop it first."
 		}
 		_, done := m.slot.current()
-		r = &musicRun{owner: m, ctx: play, channel: channel, done: done, ready: make(chan struct{}), start: make(chan struct{}), changed: make(chan struct{}), wake: make(chan struct{}, 1)}
+		r = &musicRun{guild: guild, owner: m, ctx: play, channel: channel, done: done, ready: make(chan struct{}), start: make(chan struct{}), changed: make(chan struct{}), wake: make(chan struct{}, 1)}
 		m.active = r
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.channel != channel {
+	if r.voiceChannel() != channel {
 		return nil, ":x: I am already playing in another voice channel."
 	}
 	if r.closing || r.ctx.Err() != nil {
@@ -116,6 +117,16 @@ func (r *musicRun) signal() {
 	default:
 	}
 }
+
+// channel is the immutable join destination. The admission slot follows actual
+// Discord moves, with the run identity preventing access to a replacement.
+func (r *musicRun) voiceChannel() snowflake.ID {
+	channel, done := r.owner.slot.current()
+	if done != r.done {
+		return 0
+	}
+	return channel
+}
 func (r *musicRun) finishRequest() {
 	r.mu.Lock()
 	r.pending--
@@ -127,7 +138,7 @@ func (r *musicRun) finishRequest() {
 	}
 	r.mu.Unlock()
 	if unstarted {
-		r.owner.slot.stopIfCurrent(r.channel, r.done)
+		r.owner.slot.cancelIfCurrent(r.done)
 	}
 	r.signal()
 	r.jobs.Done()
@@ -285,7 +296,7 @@ func (r *musicRun) run(connection func() voice.Conn) {
 		r.mu.Lock()
 		r.closing = true
 		r.mu.Unlock()
-		r.owner.slot.stopIfCurrent(r.channel, r.done)
+		r.owner.slot.cancelIfCurrent(r.done)
 		r.jobs.Wait()
 		if conn != nil {
 			leave, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -354,6 +365,7 @@ func (r *musicRun) run(connection func() voice.Conn) {
 		close(r.changed)
 		r.changed = make(chan struct{})
 		r.mu.Unlock()
+		transition := time.Now()
 		stream, copyOpus := track.stream, track.copyOpus
 		var err error
 		if stream == "" {
@@ -387,6 +399,7 @@ func (r *musicRun) run(connection func() voice.Conn) {
 					} else if track.started != nil {
 						track.started <- true
 					} else if announce != nil {
+						slog.Info("queue_transition_started", "guild", r.guild, "elapsed_ms", time.Since(transition).Milliseconds())
 						announcement.Add(1)
 						go func() { defer announcement.Done(); announce(play, track) }()
 					}

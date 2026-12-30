@@ -3,10 +3,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -240,5 +242,51 @@ printf '%s' '{"_type":"playlist","entries":[{"id":"video","extractor_key":"Youtu
 	}
 	if expires := sources.cache["strasse"].expires; !expires.After(time.Now().Add(28 * time.Minute)) {
 		t.Fatal("single search result received playlist expiry", expires)
+	}
+}
+
+func TestMusicCacheReloadKeepsPlaybackResolver(t *testing.T) {
+	binary, _ := extractorFixture(t, `printf '%s' '{"title":"track","url":"https://stream.test/a"}'`)
+	s := newMusicSources(t.Context(), binary)
+	defer s.close()
+	first, cancel := context.WithCancel(t.Context())
+	s.resetCache(first)
+	resolve := func() {
+		t.Helper()
+		if _, err := s.resolve(t.Context(), "track"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolve()
+	cancel()
+	s.resetCache(t.Context())
+	s.disableCache(first)
+	if len(s.cache) != 0 {
+		t.Fatal("new extension inherited old cache")
+	}
+	resolve()
+	if len(s.cache) == 0 {
+		t.Fatal("retiring extension disabled new cache")
+	}
+	s.disableCache(t.Context())
+	resolve()
+	if len(s.cache) != 0 {
+		t.Fatal("unloaded cache refilled")
+	}
+}
+
+func TestMusicLookupTimingDoesNotLogQueries(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	binary, _ := extractorFixture(t, `exit 1`)
+	s := newMusicSources(t.Context(), binary)
+	defer s.close()
+	if _, err := s.resolve(t.Context(), "https://example.test/secret"); err == nil {
+		t.Fatal("expected extraction failure")
+	}
+	if !strings.Contains(logs.String(), "music_source_lookup outcome=failed elapsed_ms=") || strings.Contains(logs.String(), "example.test") {
+		t.Fatal("expected timing without the requested URL")
 	}
 }

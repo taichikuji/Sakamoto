@@ -12,10 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/disgoorg/disgo/bot"
-	"github.com/disgoorg/disgo/cache"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -51,6 +49,24 @@ func (r *lobbyRuntime) spawn(job func(context.Context)) bool {
 	}()
 	return true
 }
+
+// Hold the three existing write paths while the loader reads the replacement
+// snapshot. Room operations take ops before store.mu. Controls never acquire
+// another lock while holding their own.
+func (r *lobbyRuntime) Lock() {
+	r.ops.Lock()
+	r.store.mu.Lock()
+	for _, v := range r.store.controls {
+		v.mu.Lock()
+	}
+}
+func (r *lobbyRuntime) Unlock() {
+	for _, v := range r.store.controls {
+		v.mu.Unlock()
+	}
+	r.store.mu.Unlock()
+	r.ops.Unlock()
+}
 func (r *lobbyRuntime) close() {
 	r.mu.Lock()
 	r.closed = true
@@ -62,12 +78,9 @@ func (r *lobbyRuntime) close() {
 		v.closed.Store(true)
 	}
 }
-func (r *lobbyRuntime) options() []bot.ConfigOpt {
-	return []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuildVoiceStates)),
-		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagVoiceStates)),
-		bot.WithEventListenerFunc(func(e *events.GuildsReady) { r.ready.Add(1); r.reconcile(e.Client()) }),
-		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
+func (r *lobbyRuntime) options() []listener {
+	return []listener{
+		listen(func(e *events.GuildVoiceStateUpdate) {
 			if r.ready.Load() == 0 || e.VoiceState.GuildID != r.guild() || r.guild() == 0 {
 				return
 			}
@@ -81,8 +94,8 @@ func (r *lobbyRuntime) options() []bot.ConfigOpt {
 				}
 			})
 		}),
-		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) { r.component(e) }),
-		bot.WithEventListenerFunc(func(e *events.ModalSubmitInteractionCreate) { r.rename(e) }),
+		listen(func(e *events.ComponentInteractionCreate) { r.component(e) }),
+		listen(func(e *events.ModalSubmitInteractionCreate) { r.rename(e) }),
 	}
 }
 func voiceChannelID(state discord.VoiceState) snowflake.ID {

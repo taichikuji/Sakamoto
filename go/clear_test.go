@@ -28,6 +28,7 @@ type simulatedClear struct {
 }
 
 func TestClearMatchesPinnedPython(t *testing.T) {
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "42")
 	input, err := os.ReadFile("testdata/clear.json")
 	if err != nil {
 		t.Fatal(err)
@@ -225,5 +226,26 @@ func TestClearRejectsRangeAndCancellationBeforeSideEffects(t *testing.T) {
 	api := &simulatedClear{}
 	if _, err := clearMessages(ctx, api, 42, 1, 0, time.Now()); !errors.Is(err, context.Canceled) || api.fetched != 0 {
 		t.Fatal("cancelled operation ran")
+	}
+}
+
+func TestClearRequiresExplicitModerationGuild(t *testing.T) {
+	e := &events.ApplicationCommandInteractionCreate{GenericEvent: events.NewGenericEvent(&bot.Client{}, 0, 0)}
+	payload := `{"guild_id":"42","channel":{"id":"11","type":0},"app_permissions":"74752","member":{"user":{"id":"8"},"permissions":"8192"},"data":{"type":1,"name":"clear"}}`
+	if err := json.Unmarshal([]byte(payload), &e.ApplicationCommandInteraction); err != nil {
+		t.Fatal(err)
+	}
+	for _, guild := range []string{"", "43"} {
+		t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", guild)
+		replied := false
+		e.Respond = func(kind discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+			message := data.(discord.MessageCreate)
+			replied = kind == discord.InteractionResponseTypeCreateMessage && message.Flags == discord.MessageFlagEphemeral && message.Content == "Message deletion is disabled in this development server."
+			return nil
+		}
+		handleClear(t.Context(), e, e.Data.(discord.SlashCommandInteractionData))
+		if !replied {
+			t.Fatal("expected private refusal before attempting deletion")
+		}
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/snowflake/v2"
@@ -92,7 +91,12 @@ func helpDetail(entry helpEntry) discord.Embed {
 	var details []string
 	// Slash registration has no default-value field. These handler defaults
 	// are still part of Python's help output and must remain visible.
-	defaults := map[string]map[string]string{"clear": {"amount": "1"}, "analytics": {"days": "30"}, "anilist top": {"media_type": "ANIME"}}
+	defaults := map[string]map[string]string{
+		"clear":       {"amount": "1"},
+		"skip":        {"amount": "1"},
+		"analytics":   {"days": "30"},
+		"anilist top": {"media_type": "ANIME"},
+	}
 	for _, option := range entry.Options {
 		required := "optional"
 		if option.Required {
@@ -133,10 +137,10 @@ func helpOverview(entries []helpEntry) []discord.Embed {
 	return pages
 }
 
-func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, pager *messagePager) []bot.ConfigOpt {
+func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, pager *messagePager) []listener {
 	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && guild() != 0 && *id == guild() }
-	return []bot.ConfigOpt{
-		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+	return []listener{
+		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
 			if !ok || !inGuild(e.GuildID()) || data.CommandName() != "help" {
 				return
@@ -162,7 +166,7 @@ func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func
 			pages := helpOverview(catalog)
 			outcome.finish(pager.show(ctx, e, pages, 180*time.Second, "", func(message discord.MessageCreate) error { return e.CreateMessage(message) }, nil) == nil)
 		}),
-		bot.WithEventListenerFunc(func(e *events.AutocompleteInteractionCreate) {
+		listen(func(e *events.AutocompleteInteractionCreate) {
 			if !inGuild(e.GuildID()) || e.Data.CommandName != "help" {
 				return
 			}

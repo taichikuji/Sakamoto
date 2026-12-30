@@ -166,6 +166,78 @@ func TestMusicLeavesOnlyWhenPlaybackChannelIsEmpty(t *testing.T) {
 	}
 }
 
+func dispatchMusicBotMove(t *testing.T, client *bot.Client, slot *voiceTestSession, before, after snowflake.ID) {
+	t.Helper()
+	state := discord.VoiceState{GuildID: 42, UserID: client.ID()}
+	if after != 0 {
+		state.ChannelID = &after
+		client.Caches.AddVoiceState(state)
+	} else {
+		client.Caches.RemoveVoiceState(42, client.ID())
+	}
+	e := &events.GuildVoiceStateUpdate{GenericGuildVoiceState: &events.GenericGuildVoiceState{
+		GenericEvent: events.NewGenericEvent(client, 0, 0), VoiceState: state,
+	}, OldVoiceState: discord.VoiceState{GuildID: 42, UserID: client.ID(), ChannelID: &before}}
+	handleMusicVoiceState(t.Context(), e, 42, slot)
+}
+
+func TestMusicBotMoveFollowsOccupiedChannelAndCleansEmptyOrDisconnected(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		after, member snowflake.ID
+		stop          bool
+	}{
+		{"occupied destination", 45, 8, false},
+		{"empty destination", 45, 0, true},
+		{"forced disconnect with listeners left behind", 0, 7, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			caches := cache.New(cache.WithCaches(cache.FlagVoiceStates))
+			caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: 9}})
+			if tt.member != 0 {
+				channel := tt.after
+				if channel == 0 {
+					channel = 43
+				}
+				caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: tt.member, ChannelID: &channel})
+			}
+			var slot voiceTestSession
+			play, _ := slot.begin(t.Context(), 43)
+			defer slot.end(play)
+			dispatchMusicBotMove(t, &bot.Client{Caches: caches}, &slot, 43, tt.after)
+			if (play.Err() != nil) != tt.stop {
+				t.Fatalf("cancelled=%t, want %t", play.Err() != nil, tt.stop)
+			}
+			if channel, _ := slot.current(); tt.after != 0 && channel != tt.after {
+				t.Fatal("session retained previous channel")
+			}
+		})
+	}
+}
+
+func TestMusicStaleBotMoveCannotMoveOrCancelReplacement(t *testing.T) {
+	caches := cache.New(cache.WithCaches(cache.FlagVoiceStates))
+	caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: 9}})
+	channel := snowflake.ID(43)
+	caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 9, ChannelID: &channel})
+	var slot voiceTestSession
+	first, _ := slot.begin(t.Context(), channel)
+	_, old := slot.current()
+	slot.end(first)
+	second, _ := slot.begin(t.Context(), channel)
+	defer slot.end(second)
+	if slot.moveIfCurrent(43, 45, old) || slot.cancelIfCurrent(old) || second.Err() != nil {
+		t.Fatal("old run moved replacement")
+	}
+	// An obsolete gateway event disagrees with the fresh cache of the rejoin.
+	state := discord.VoiceState{GuildID: 42, UserID: 9, ChannelID: new(snowflake.ID(45))}
+	e := &events.GuildVoiceStateUpdate{GenericGuildVoiceState: &events.GenericGuildVoiceState{GenericEvent: events.NewGenericEvent(&bot.Client{Caches: caches}, 0, 0), VoiceState: state}, OldVoiceState: discord.VoiceState{GuildID: 42, UserID: 9, ChannelID: &channel}}
+	handleMusicVoiceState(t.Context(), e, 42, &slot)
+	if got, _ := slot.current(); got != 43 || second.Err() != nil {
+		t.Fatal("stale event affected replacement")
+	}
+}
+
 func musicCommandFixture(t *testing.T, updates chan<- discord.MessageUpdate) *events.ApplicationCommandInteractionCreate {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -321,4 +393,30 @@ func dispatchMusicMemberLeave(t *testing.T, client *bot.Client, slot *voiceTestS
 	channel := snowflake.ID(43)
 	e := &events.GuildVoiceStateUpdate{GenericGuildVoiceState: &events.GenericGuildVoiceState{GenericEvent: events.NewGenericEvent(client, 0, 0), VoiceState: discord.VoiceState{GuildID: 42, UserID: 7}}, OldVoiceState: discord.VoiceState{GuildID: 42, UserID: 7, ChannelID: &channel}}
 	handleMusicVoiceState(t.Context(), e, 42, slot)
+}
+
+// Stage admission follows Python. Discord still controls whether the bot
+// has been promoted to speaker, which needs a real Stage test.
+type stageTestChannel struct{ discord.GuildVoiceChannel }
+
+func (stageTestChannel) Type() discord.ChannelType { return 13 }
+
+func TestStagePlaybackAdmission(t *testing.T) {
+	m, client, api, opens := musicControlFixture(t)
+	var stage stageTestChannel
+	if err := json.Unmarshal([]byte(`{"id":"43","guild_id":"42","type":13}`), &stage); err != nil {
+		t.Fatal(err)
+	}
+	client.Caches.AddChannel(stage)
+	e := musicCommandEvent(t, client, "play", "stage", func(kind discord.InteractionResponseType, _ discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+		if kind != discord.InteractionResponseTypeDeferredCreateMessage {
+			t.Error("expected public defer")
+		}
+		return nil
+	})
+	handleMusic(t.Context(), e, 42, e.SlashCommandInteractionData(), m)
+	expectMusicReply(t, api, ":notes: Now playing: **Track** [1:00]")
+	if opens.Load() != 1 {
+		t.Fatal("expected one Stage connection")
+	}
 }

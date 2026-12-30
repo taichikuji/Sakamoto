@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -223,8 +222,8 @@ func analyticsCommand() discord.SlashCommandCreate {
 	minimum, maximum := 1, 90
 	return discord.SlashCommandCreate{Name: "analytics", Description: "Shows aggregate command usage (Bot Owner Only).", Contexts: []discord.InteractionContextType{discord.InteractionContextTypeGuild}, Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionInt{Name: "days", Description: "Number of UTC days to report, from 1 to 90.", MinValue: &minimum, MaxValue: &maximum}}}
 }
-func configureAnalytics(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners, store *analyticsStore) bot.ConfigOpt {
-	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureAnalytics(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners, store *analyticsStore) listener {
+	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if !ok || data.CommandName() != "analytics" || e.GuildID() == nil || *e.GuildID() != guild() {
 			return

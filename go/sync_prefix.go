@@ -7,10 +7,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 )
@@ -31,10 +29,9 @@ func mentionSync(content string, botID snowflake.ID) bool {
 	}
 	return false
 }
-func configurePrefixSync(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) []bot.ConfigOpt {
-	return []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuildMessages, gateway.IntentMessageContent)),
-		bot.WithEventListenerFunc(func(e *events.MessageCreate) {
+func configurePrefixSync(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) []listener {
+	return []listener{
+		listen(func(e *events.MessageCreate) {
 			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() || e.Message.Author.Bot || !mentionSync(e.Message.Content, e.Client().ID()) {
 				return
 			}

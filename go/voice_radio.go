@@ -108,6 +108,10 @@ func handleRadio(ctx context.Context, e *events.ApplicationCommandInteractionCre
 			return
 		}
 		track := &musicTrack{Source: m.garden.streamURL(station.ID), Title: station.Title, Duration: "LIVE", stream: stream}
+		if run.voiceChannel() != channel {
+			_ = updateMusicReply(ctx, e, ":x: I am already playing in another voice channel.")
+			return
+		}
 		queued, problem := run.enqueue(track, musicAnnouncer(e.Client(), e.Channel().ID()))
 		if problem != "" {
 			_ = updateMusicReply(ctx, e, problem)

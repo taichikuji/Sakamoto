@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -50,7 +51,9 @@ func TestLiveLocalTrack(t *testing.T) {
 	if err != nil || bytes.Equal(audio, testTone) {
 		t.Fatal("mount a real local musical track; no tone fallback is allowed")
 	}
-	_, opts, wait := configureVoice(ctx, func() snowflake.ID { return guild })
+	l := &loader{ctx: ctx}
+	defer l.close()
+	opts, wait := configureVoice(ctx, func() snowflake.ID { return guild }, l)
 	ready := make(chan struct{}, 1)
 	var encrypted atomic.Int64
 	opts = append(opts,
@@ -99,7 +102,7 @@ func TestLiveLocalTrack(t *testing.T) {
 	defer poll.Stop()
 	listening := false
 	for !listening {
-		for state := range client.Caches.VoiceStates(guild) {
+		for _, state := range slices.Collect(client.Caches.VoiceStates(guild)) {
 			if voiceChannelID(state) != channel || state.UserID == client.ID() {
 				continue
 			}

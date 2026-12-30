@@ -10,11 +10,10 @@ import (
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
-	"github.com/disgoorg/disgo/cache"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -35,20 +34,11 @@ type votekickRuntime struct {
 	byID                           map[snowflake.ID]*voiceVote
 	banTimers                      map[[2]snowflake.ID]*banTimer
 	inactivity, banDuration, retry time.Duration
-	disconnect                     func(context.Context, *bot.Client, snowflake.ID, snowflake.ID) error
 }
 
 func newVotekickRuntime(ctx context.Context, guild func() snowflake.ID, bans *rejoinBans) *votekickRuntime {
 	ctx, cancel := context.WithCancel(ctx)
-	r := &votekickRuntime{ctx: ctx, cancel: cancel, guild: guild, bans: bans, votes: make(map[[2]snowflake.ID]*voiceVote), byID: make(map[snowflake.ID]*voiceVote), banTimers: make(map[[2]snowflake.ID]*banTimer), inactivity: time.Minute, banDuration: time.Minute, retry: time.Minute}
-	r.disconnect = func(ctx context.Context, _ *bot.Client, _, _ snowflake.ID) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		slog.Info("Simulated Voice Votekick disconnect; no member moved")
-		return nil
-	}
-	return r
+	return &votekickRuntime{ctx: ctx, cancel: cancel, guild: guild, bans: bans, votes: make(map[[2]snowflake.ID]*voiceVote), byID: make(map[snowflake.ID]*voiceVote), banTimers: make(map[[2]snowflake.ID]*banTimer), inactivity: time.Minute, banDuration: time.Minute, retry: time.Minute}
 }
 func (r *votekickRuntime) spawn(job func(context.Context)) bool {
 	r.mu.Lock()
@@ -89,7 +79,7 @@ func (r *votekickRuntime) reserve(v *voiceVote) bool {
 }
 func (r *votekickRuntime) close() {
 	r.cancel()
-	r.ready.Store(true) // A closed feature must not leave the warm-up cache policy enabled.
+	r.ready.Store(false)
 	r.mu.Lock()
 	r.closed = true
 	for _, job := range r.banTimers {
@@ -133,15 +123,6 @@ func (r *votekickRuntime) close() {
 	updates.Wait()
 }
 
-type simulatedVotePermissions struct{ rejoinBanAPI }
-
-func (simulatedVotePermissions) UpdatePermissionOverwrite(snowflake.ID, snowflake.ID, discord.PermissionOverwriteUpdate, ...rest.RequestOpt) error {
-	slog.Info("Simulated Temporary Rejoin Ban; no permission changed")
-	return nil
-}
-func (simulatedVotePermissions) DeletePermissionOverwrite(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error {
-	return nil
-}
 func (r *votekickRuntime) scheduleBan(api rejoinBanAPI, record *rejoinBan, delay time.Duration) {
 	if record == nil {
 		return
@@ -185,50 +166,23 @@ func (r *votekickRuntime) scheduleBan(api rejoinBanAPI, record *rejoinBan, delay
 	r.banTimers[key] = job
 }
 func (r *votekickRuntime) resumeBans(client *bot.Client) {
-	if !r.ready.Load() || r.guild() == 0 {
+	if !r.ready.Load() || !moderationEnabled(r.guild()) {
 		return
 	}
 	for _, record := range r.bans.pending() {
-		r.scheduleBan(simulatedVotePermissions{client.Rest}, record, 0)
+		r.scheduleBan(client.Rest, record, 0)
 	}
 }
-func (r *votekickRuntime) options(client func() *bot.Client) []bot.ConfigOpt {
-	return []bot.ConfigOpt{
-		bot.WithGatewayConfigOpts(gateway.WithIntents(gateway.IntentGuildVoiceStates)),
-		bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagVoiceStates, cache.FlagMembers), cache.WithMemberCachePolicy(func(member discord.Member) bool {
-			// SDK GuildCreate adds members before voice states. Retain the supplied
-			// snapshot briefly, then prune to voice-only once those states exist.
-			if !r.ready.Load() && r.ctx.Err() == nil {
-				return true
-			}
-			c := client()
-			return c != nil && cachedVoiceChannel(c, member.GuildID, member.User.ID) != 0
-		})),
-		bot.WithEventListenerFunc(func(e *events.Ready) {
-			if r.ctx.Err() == nil {
-				r.ready.Store(false)
-			}
-		}),
-		bot.WithEventListenerFunc(func(e *events.GuildsReady) {
-			r.ready.Store(true)
-			e.Client().Caches.MemberCache().RemoveIf(func(guild snowflake.ID, member discord.Member) bool {
-				return cachedVoiceChannel(e.Client(), guild, member.User.ID) == 0
-			})
-			r.resumeBans(e.Client())
-		}),
-		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
-			if e.VoiceState.ChannelID == nil {
-				e.Client().Caches.RemoveMember(e.VoiceState.GuildID, e.VoiceState.UserID)
-			}
-		}),
-		bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func (r *votekickRuntime) options() []listener {
+	return []listener{listen(func(e *events.Ready) { r.ready.Store(false) }),
+		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
 			if !ok || data.CommandName() != "votekick" || r.ctx.Err() != nil || e.GuildID() == nil || r.guild() == 0 || *e.GuildID() != r.guild() {
 				return
 			}
 			r.spawn(func(ctx context.Context) { r.start(ctx, e, data) })
 		}),
-		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) { r.component(e) }),
+		listen(func(e *events.ComponentInteractionCreate) { r.component(e) }),
 	}
 }
 
@@ -236,28 +190,30 @@ func eligibleVoiceHumans(ctx context.Context, client *bot.Client, guild, channel
 	if starter == 0 || channel == 0 || cachedVoiceChannel(client, guild, starter) != channel {
 		return 0, errors.New("starter is not in the voice channel")
 	}
-	eligible := 1 // The caller's live voice state is known even if a concurrent iterator misses it.
+	// VoiceStates holds the cache read lock throughout iteration. Release it
+	// before REST calls or AddMember, whose cache policy reads voice state.
+	var voters []snowflake.ID
 	for state := range client.Caches.VoiceStates(guild) {
-		if voiceChannelID(state) != channel || state.UserID == target {
-			continue
+		if voiceChannelID(state) == channel && state.UserID != target && state.UserID != starter {
+			voters = append(voters, state.UserID)
 		}
-		if state.UserID == starter {
-			continue
-		}
-		member, ok := client.Caches.Member(guild, state.UserID)
+	}
+	eligible := 1
+	for _, id := range voters {
+		member, ok := client.Caches.Member(guild, id)
 		if !ok {
-			value, err := client.Rest.GetMember(guild, state.UserID, rest.WithCtx(ctx))
+			value, err := client.Rest.GetMember(guild, id, rest.WithCtx(ctx))
 			if err != nil {
 				return 0, err
 			}
-			if value == nil || value.User.ID != state.UserID {
+			if value == nil || value.User.ID != id {
 				return 0, errors.New("voice member metadata unavailable")
 			}
 			member = *value
 			member.GuildID = guild
 			client.Caches.AddMember(member)
 		}
-		if !member.User.Bot {
+		if !member.User.Bot && cachedVoiceChannel(client, guild, id) == channel {
 			eligible++
 		}
 	}
@@ -320,6 +276,10 @@ func (r *votekickRuntime) start(ctx context.Context, e *events.ApplicationComman
 	}
 	state.callerVoice = cachedVoiceChannel(e.Client(), guild, starter)
 	state.targetVoice = cachedVoiceChannel(e.Client(), guild, target.User.ID)
+	if state.callerVoice != channel && state.callerVoice != 0 {
+		private(":x: You changed voice channels. Try the command again.")
+		return
+	}
 	if text := voteStartError(state); text != "" {
 		private(text)
 		return
@@ -432,6 +392,7 @@ func (r *votekickRuntime) ballot(ctx context.Context, e *events.ComponentInterac
 		_ = v.update(ctx, v.embed, voteButtons(v.id, true))
 	}
 	v.mu.Unlock()
+	simulation := !moderationEnabled(v.guild)
 	removed := false
 	defer func() {
 		v.mu.Lock()
@@ -439,22 +400,28 @@ func (r *votekickRuntime) ballot(ctx context.Context, e *events.ComponentInterac
 		if removed {
 			status = "passed"
 		}
-		embed := v.finish(status, true)
+		embed := v.finish(status, simulation)
 		if v.update != nil {
 			_ = v.update(ctx, embed, voteButtons(v.id, true))
 		}
 		v.mu.Unlock()
 		r.release(v)
 	}()
-	if cachedVoiceChannel(e.Client(), v.guild, v.target) != v.channel {
+	if ctx.Err() != nil || !r.ready.Load() || r.guild() != v.guild || cachedVoiceChannel(e.Client(), v.guild, v.target) != v.channel {
 		return
 	}
-	if err := r.disconnect(ctx, e.Client(), v.guild, v.target); err != nil {
+	// Never mix simulated cleanup intent with real Temporary Rejoin Bans.
+	if simulation {
+		removed = true
+		return
+	}
+	api := e.Client().Rest
+	_, err := api.UpdateMember(v.guild, v.target, discord.MemberUpdate{ChannelID: omit.New[*snowflake.ID](nil)}, rest.WithCtx(ctx), rest.WithReason("Votekick successful."))
+	if err != nil {
 		slog.Warn("Voice Votekick removal failed")
 		return
 	}
 	removed = true
-	api := simulatedVotePermissions{e.Client().Rest}
 	record, err := r.bans.apply(ctx, api, v.guild, v.channel, v.target, time.Now().Add(r.banDuration))
 	if record != nil {
 		r.scheduleBan(api, record, 0)

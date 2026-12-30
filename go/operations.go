@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -53,7 +52,7 @@ func (o *applicationOwners) allowed(ctx context.Context, api applicationAPI, use
 
 func operationCommands() []discord.SlashCommandCreate {
 	return []discord.SlashCommandCreate{
-		{Name: "shutdown", Description: "Shuts down the bot gracefully (Bot Owner Only)."},
+		{Name: "shutdown", Description: "Shuts down the bot gracefully."},
 		{Name: "sync", Description: "Sync application commands to the test guild (Bot Owner Only)."},
 	}
 }
@@ -92,6 +91,8 @@ func replaceTestGuildCommands(ctx context.Context, api guildCommandAPI, applicat
 	}
 	creates := make([]discord.ApplicationCommandCreate, len(commands))
 	for i, command := range commands {
+		// Python applies its guild-only context at command tree serialization.
+		command.Contexts = []discord.InteractionContextType{discord.InteractionContextTypeGuild}
 		creates[i] = command
 	}
 	return api.SetGuildCommands(application, guild, creates, rest.WithCtx(ctx))
@@ -108,10 +109,10 @@ func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild 
 	return message + "\n\n**Note:** Restart Discord client to see changes.", nil
 }
 
-func configureOperations(ctx context.Context, shutdown context.CancelFunc, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) bot.ConfigOpt {
-	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureOperations(action string, ctx context.Context, shutdown context.CancelFunc, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) listener {
+	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || (data.CommandName() != "shutdown" && data.CommandName() != "sync") || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+		if !ok || data.CommandName() != action || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
 			return
 		}
 		go func() {

@@ -251,3 +251,25 @@ func TestLobbyRuntimeRenameModalEntryPoint(t *testing.T) {
 		t.Fatal("modal fields or response differ", renamed, reply)
 	}
 }
+
+func TestLobbyReloadSerializesRoomSettingsAndControls(t *testing.T) {
+	r, _ := lobbyRuntimeFixture(t, nil)
+	if err := r.store.trackOwned(t.Context(), 12, 42, 7); err != nil {
+		t.Fatal(err)
+	}
+	control := r.store.control(12)
+	r.Lock()
+	for _, mu := range []*sync.Mutex{&r.ops, &r.store.mu, &control.mu} {
+		if mu.TryLock() {
+			mu.Unlock()
+			t.Error("lobby write path open during reload")
+		}
+	}
+	r.Unlock()
+	for _, mu := range []*sync.Mutex{&r.ops, &r.store.mu, &control.mu} {
+		if !mu.TryLock() {
+			t.Fatal("reload left write path locked")
+		}
+		mu.Unlock()
+	}
+}

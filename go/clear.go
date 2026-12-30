@@ -4,16 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 )
+
+// Selected-guild registration alone never authorizes destructive moderation.
+func moderationEnabled(guild snowflake.ID) bool {
+	return guild != 0 && os.Getenv("SAKAMOTO_GO_MODERATION_GUILD_ID") == guild.String()
+}
 
 func clearCommand() discord.SlashCommandCreate {
 	permissions := discord.PermissionManageMessages
@@ -118,8 +123,8 @@ func clearMessages(ctx context.Context, api clearAPI, channel snowflake.ID, amou
 	return deleted, nil
 }
 
-func configureClear(ctx context.Context, guild func() snowflake.ID) bot.ConfigOpt {
-	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureClear(ctx context.Context, guild func() snowflake.ID) listener {
+	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if !ok || data.CommandName() != "clear" || e.GuildID() == nil || *e.GuildID() != guild() || ctx.Err() != nil {
 			return
@@ -135,7 +140,7 @@ func handleClear(ctx context.Context, e *events.ApplicationCommandInteractionCre
 		_ = e.CreateMessage(discord.MessageCreate{Content: text, Flags: discord.MessageFlagEphemeral, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}})
 	}
 	member := e.Member()
-	if member == nil {
+	if e.GuildID() == nil || member == nil {
 		reply(":x: This command can only be used in a server.")
 		return
 	}
@@ -145,6 +150,10 @@ func handleClear(ctx context.Context, e *events.ApplicationCommandInteractionCre
 	}
 	if text := clearPermissionError(member.Permissions, botPermissions); text != "" {
 		reply(text)
+		return
+	}
+	if !moderationEnabled(*e.GuildID()) {
+		reply("Message deletion is disabled in this development server.")
 		return
 	}
 	amount, present := data.OptInt("amount")

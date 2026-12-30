@@ -51,11 +51,9 @@ func (a *honeypotFixtureAPI) DeleteMessage(snowflake.ID, snowflake.ID, ...rest.R
 	a.deletes++
 	return fixtureDiscordError(a.delete)
 }
-func (a *honeypotFixtureAPI) CreateMessage(snowflake.ID, discord.MessageCreate, ...rest.RequestOpt) (*discord.Message, error) {
-	return nil, nil
-}
 
 func TestHoneypotMatchesPinnedPython(t *testing.T) {
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "42")
 	input, err := os.ReadFile("testdata/honeypot.json")
 	if err != nil {
 		t.Fatal(err)
@@ -182,10 +180,21 @@ func TestHoneypotSettingsRaceAndRestart(t *testing.T) {
 	if channel != 11 || log != 12 {
 		t.Fatal("settings lost after restart")
 	}
+	// A message observed just before reconfiguration must not admit a
+	// worker using the previous channel.
+	if _, ok, err := h.set(t.Context(), 42, 13, false); err != nil || !ok {
+		t.Fatal(err)
+	}
+	if h.begin(t.Context(), 42, 11, 7) {
+		t.Fatal("stale honeypot channel still admits workers")
+	}
+	if _, ok, err := h.set(t.Context(), 42, 11, false); err != nil || !ok {
+		t.Fatal(err)
+	}
 	var started atomic.Int32
 	for range 20 {
 		wg.Go(func() {
-			if h.begin(t.Context(), 42, 7) {
+			if h.begin(t.Context(), 42, 11, 7) {
 				started.Add(1)
 			}
 		})
@@ -207,7 +216,7 @@ func TestHoneypotSettingsRaceAndRestart(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not release worker")
 	}
-	if h.begin(t.Context(), 42, 7) {
+	if h.begin(t.Context(), 42, 11, 7) {
 		t.Fatal("closed service accepted worker")
 	}
 }
@@ -266,6 +275,7 @@ func (c *cancelAfterBan) AddBan(guild, user snowflake.ID, window time.Duration, 
 	return err
 }
 func TestHoneypotCancellationStillAttemptsUnban(t *testing.T) {
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "42")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var requests []string
@@ -350,5 +360,55 @@ func TestHoneypotUsesGuildPermissionsAndChannelOverwrites(t *testing.T) {
 				t.Fatalf("%q want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHoneypotDiscordActionsRequireExplicitGuild(t *testing.T) {
+	var mu sync.Mutex
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		requests = append(requests, req.Method+" "+req.URL.Path)
+		if req.Method == http.MethodPut {
+			var body struct {
+				Seconds int `json:"delete_message_seconds"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Seconds != 3600 {
+				t.Error("one-hour cleanup not requested", body, err)
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	api := rest.New(rest.NewClient("fixture", rest.WithURL(server.URL), rest.WithHTTPClient(server.Client())))
+	for _, guild := range []string{"", "0", "43", "42"} {
+		t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", guild)
+		outcome := runHoneypotActions(t.Context(), api, 42, 11, 55, 7, func() banChecks { return banChecks{} })
+		mu.Lock()
+		if guild == "42" {
+			if outcome != "Softbanned; recent messages removed." || !reflect.DeepEqual(requests, []string{"PUT /guilds/42/bans/7", "DELETE /guilds/42/bans/7", "DELETE /channels/11/messages/55"}) {
+				t.Error("unexpected softban sequence", requests, outcome)
+			}
+		} else if len(requests) != 0 || outcome != "SIMULATION: no member was banned and no messages were removed." {
+			t.Error("expected simulation for unapproved guild", requests, outcome)
+		}
+		mu.Unlock()
+	}
+}
+
+func TestClosedHoneypotRejectsDelayedSettings(t *testing.T) {
+	db, err := openMigrationDatabase(filepath.Join(t.TempDir(), "dev.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	old, err := newHoneypot(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.close()
+	if _, changed, err := old.set(t.Context(), 42, 11, false); changed || err == nil {
+		t.Fatal("retired generation changed persistent settings")
 	}
 }

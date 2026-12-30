@@ -171,7 +171,8 @@ func TestVotekickRuntimeBallotsResetInactivityAndCountOnCompletion(t *testing.T)
 		t.Fatal("completion analytics differ", rows, err)
 	}
 }
-func TestVotekickRuntimeDecisionIsOnceAndAlwaysSimulated(t *testing.T) {
+func TestVotekickRuntimeDecisionSimulatesByDefault(t *testing.T) {
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "")
 	var mu sync.Mutex
 	var last discord.Embed
 	destructive := 0
@@ -224,8 +225,8 @@ func TestVotekickRuntimeDecisionIsOnceAndAlwaysSimulated(t *testing.T) {
 	if cachedVoiceChannel(client, 42, 2) != 10 {
 		t.Fatal("simulation changed member state")
 	}
-	if len(r.bans.pending()) != 1 {
-		t.Fatal("cleanup intent not persisted")
+	if len(r.bans.pending()) != 0 {
+		t.Fatal("simulation created a real cleanup obligation")
 	}
 	r.mu.Lock()
 	remaining := len(r.votes)
@@ -304,5 +305,127 @@ func TestEligibleVoiceHumansFetchesOnlyMissingMetadata(t *testing.T) {
 	}
 	if lookups != 1 {
 		t.Fatal("metadata not cached or bots counted")
+	}
+}
+
+func TestVotekickDiscordRemovalAndCleanup(t *testing.T) {
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "42")
+	var mu sync.Mutex
+	var actions []string
+	r, client := voteRuntimeFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method + " " + req.URL.Path {
+		case "PATCH /guilds/42/members/2":
+			var body map[string]any
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if id, ok := body["channel_id"]; !ok || id != nil || len(body) != 1 {
+				t.Errorf("expected explicit voice disconnect, got %v", body)
+			}
+			actions = append(actions, "disconnect")
+			fmt.Fprint(w, `{"user":{"id":"2"}}`)
+		case "GET /channels/10":
+			overwrites := "[]"
+			if len(actions) == 2 {
+				overwrites = `[{"id":"2","type":1,"allow":"0","deny":"1048576"}]`
+			}
+			fmt.Fprintf(w, `{"id":"10","guild_id":"42","type":2,"name":"voice","permission_overwrites":%s}`, overwrites)
+		case "PUT /channels/10/permissions/2":
+			var body struct {
+				Type        int
+				Allow, Deny string
+			}
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Type != 1 || body.Allow != "0" || body.Deny != "1048576" {
+				t.Errorf("unexpected overwrite %+v, %v", body, err)
+			}
+			actions = append(actions, "deny")
+			w.WriteHeader(http.StatusNoContent)
+		case "DELETE /channels/10/permissions/2":
+			actions = append(actions, "restore")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Error("unexpected request", req.Method, req.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	seedVoiceVoters(client)
+	r.ready.Store(true)
+	v := newVoiceVote(77, 42, 10, 2, 1, "Target", 1)
+	if !r.reserve(v) {
+		t.Fatal("cannot start vote")
+	}
+	r.ballot(t.Context(), voteClickEvent(t, client, 1, "yes"), v, true)
+	if v.embed.Title != "Votekick passed" || len(r.bans.pending()) != 1 {
+		t.Fatal("removal or cleanup intent missing", v.embed.Title)
+	}
+	r.close()
+	// Simulate the deadline passing while the bot is offline.
+	if _, err := r.bans.db.Exec("UPDATE votekick_bans SET expires_at=0"); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := newRejoinBans(t.Context(), r.bans.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := newVotekickRuntime(t.Context(), r.guild, stored)
+	defer resumed.close()
+	resumed.ready.Store(true)
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "43")
+	resumed.resumeBans(client)
+	resumed.mu.Lock()
+	count := len(resumed.banTimers)
+	resumed.mu.Unlock()
+	if count != 0 {
+		t.Fatal("simulation must not consume real cleanup intent")
+	}
+	t.Setenv("SAKAMOTO_GO_MODERATION_GUILD_ID", "42")
+	resumed.resumeBans(client)
+	waitVoteCondition(t, func() bool { return len(stored.pending()) == 0 })
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(actions, ",") != "disconnect,deny,restore" {
+		t.Error("unexpected moderation sequence", actions)
+	}
+}
+
+func TestVoteRejectsMoveDuringMemberLookup(t *testing.T) {
+	var c *bot.Client
+	r, client := voteRuntimeFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if req.URL.Path == "/guilds/42/members/3" {
+			moved := make(chan struct{})
+			go func() {
+				channel := snowflake.ID(11)
+				for _, user := range []snowflake.ID{1, 2} {
+					c.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: user, ChannelID: &channel})
+				}
+				close(moved)
+			}()
+			select {
+			case <-moved:
+			case <-time.After(300 * time.Millisecond):
+				t.Error("voice state updates blocked by metadata lookup")
+			}
+			fmt.Fprint(w, `{"user":{"id":"3","username":"Voter"},"roles":[]}`)
+			return
+		}
+		t.Errorf("unexpected vote request %s", req.URL.Path)
+		fmt.Fprint(w, `{"id":"50","channel_id":"12","type":0,"author":{"id":"99"}}`)
+	})
+	c = client
+	seedVoiceVoters(client)
+	client.Caches.RemoveMember(42, 3)
+	r.ready.Store(true)
+	var reply discord.MessageCreate
+	e := voteStartEvent(t, client, 77, func(_ discord.InteractionResponseType, data discord.InteractionResponseData, _ ...rest.RequestOpt) error {
+		reply = data.(discord.MessageCreate)
+		return nil
+	})
+	r.start(t.Context(), e, e.SlashCommandInteractionData())
+	if reply.Flags != discord.MessageFlagEphemeral || len(reply.Embeds) > 0 || len(r.votes) > 0 {
+		t.Fatal("vote created in an obsolete voice channel")
 	}
 }

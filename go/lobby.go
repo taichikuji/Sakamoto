@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -119,8 +118,8 @@ func lobbyCommand() discord.SlashCommandCreate {
 	permissions := discord.PermissionManageChannels
 	return discord.SlashCommandCreate{Name: "lobby", Description: "Dynamic voice lobby tools.", DefaultMemberPermissions: omit.New(&permissions), Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionSubCommand{Name: "set", Description: "Set or clear the voice channel that creates dynamic lobbies.", Options: []discord.ApplicationCommandOption{discord.ApplicationCommandOptionChannel{Name: "channel", Description: "The voice channel to use as a lobby generator. Leave empty to clear.", ChannelTypes: []discord.ChannelType{discord.ChannelTypeGuildVoice}}}}}}
 }
-func configureLobbySettings(ctx context.Context, guild func() snowflake.ID, store *lobbyStore) bot.ConfigOpt {
-	return bot.WithEventListenerFunc(func(e *events.ApplicationCommandInteractionCreate) {
+func configureLobbySettings(ctx context.Context, guild func() snowflake.ID, store *lobbyStore) listener {
+	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
 		if !ok || data.CommandName() != "lobby" || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
 			return

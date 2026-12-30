@@ -62,7 +62,7 @@ func waitMusicStarted(t *testing.T, track *musicTrack) {
 
 func TestMusicQueueKeepsOneConnectionAndRefreshesCodecTogether(t *testing.T) {
 	m, conn, url := musicEngineFixture(t)
-	r, err := m.reserve(43, func() voice.Conn { return conn })
+	r, err := m.reserve(42, 43, func() voice.Conn { return conn })
 	if err != "" {
 		t.Fatal(err)
 	}
@@ -104,13 +104,13 @@ func TestMusicQueueKeepsOneConnectionAndRefreshesCodecTogether(t *testing.T) {
 
 func TestMusicPendingRequestRetainsConnectionUntilItFinishes(t *testing.T) {
 	m, conn, _ := musicEngineFixture(t)
-	r, err := m.reserve(43, func() voice.Conn { return conn })
+	r, err := m.reserve(42, 43, func() voice.Conn { return conn })
 	if err != "" {
 		t.Fatal(err)
 	}
 	r.activate()
 	<-r.ready
-	other, err := m.reserve(43, func() voice.Conn { t.Error("created a duplicate connection"); return nil })
+	other, err := m.reserve(42, 43, func() voice.Conn { t.Error("created a duplicate connection"); return nil })
 	if err != "" || other != r {
 		t.Fatal(err)
 	}
@@ -128,6 +128,35 @@ func TestMusicPendingRequestRetainsConnectionUntilItFinishes(t *testing.T) {
 	}
 	if conn.opens.Load() != 1 || conn.closes.Load() != 1 {
 		t.Fatal("connection ownership differs")
+	}
+}
+
+func TestMusicOwnerCleanupRacesMovesWithoutCancellingReplacement(t *testing.T) {
+	var slot voiceTestSession
+	for range 30 {
+		play, ok := slot.begin(t.Context(), 43)
+		if !ok {
+			t.Fatal("could not reserve")
+		}
+		_, done := slot.current()
+		var jobs sync.WaitGroup
+		jobs.Go(func() {
+			for range 50 {
+				slot.moveIfCurrent(43, 45, done)
+				slot.moveIfCurrent(45, 43, done)
+			}
+		})
+		jobs.Go(func() { slot.cancelIfCurrent(done) })
+		jobs.Wait()
+		if play.Err() == nil {
+			t.Fatal("channel move prevented owner cleanup")
+		}
+		slot.end(play)
+		replacement, _ := slot.begin(t.Context(), 43)
+		if slot.cancelIfCurrent(done) || slot.moveIfCurrent(43, 45, done) || replacement.Err() != nil {
+			t.Fatal("stale owner affected replacement")
+		}
+		slot.end(replacement)
 	}
 }
 
@@ -184,7 +213,7 @@ func TestMusicSkipPauseAndShuffleState(t *testing.T) {
 
 func TestMusicPausedSenderStopsAndOldRunCannotStopReplacement(t *testing.T) {
 	m, conn, _ := musicEngineFixture(t)
-	r, err := m.reserve(43, func() voice.Conn { return conn })
+	r, err := m.reserve(42, 43, func() voice.Conn { return conn })
 	if err != "" {
 		t.Fatal(err)
 	}
@@ -204,7 +233,7 @@ func TestMusicPausedSenderStopsAndOldRunCannotStopReplacement(t *testing.T) {
 	}
 	<-r.done
 	newConn := &countedMusicConn{testToneConn: &testToneConn{ready: true}}
-	next, err := m.reserve(43, func() voice.Conn { return newConn })
+	next, err := m.reserve(42, 43, func() voice.Conn { return newConn })
 	if err != "" {
 		t.Fatal(err)
 	}
@@ -221,7 +250,7 @@ func TestMusicPausedSenderStopsAndOldRunCannotStopReplacement(t *testing.T) {
 
 func TestMusicSkipCancelsTrackAnnouncementBeforeNext(t *testing.T) {
 	m, conn, url := musicEngineFixture(t)
-	r, err := m.reserve(43, func() voice.Conn { return conn })
+	r, err := m.reserve(42, 43, func() voice.Conn { return conn })
 	if err != "" {
 		t.Fatal(err)
 	}
