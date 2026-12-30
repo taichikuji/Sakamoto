@@ -5,7 +5,7 @@ requires-python = "==3.14.*"
 dependencies = [
     "aiohttp",
     "aiosqlite",
-    "davey>=0.1.6,<0.2",
+    "davey>=0.1.7,<0.2",
     "discord.py[voice]",
     "yt-dlp",
 ]
