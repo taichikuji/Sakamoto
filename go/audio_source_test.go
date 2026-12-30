@@ -159,3 +159,18 @@ func TestAudioSourceHidesSignedURLsOnFailure(t *testing.T) {
 		t.Fatalf("unexpected request failure: %v", err)
 	}
 }
+
+func TestAudioOpenRetriesOnlyTransientFailures(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		attempts int
+	}{{http.StatusForbidden, 1}, {http.StatusNotFound, 1}, {http.StatusBadGateway, 3}} {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); w.WriteHeader(tc.status) }))
+		_, err := openAudioSource(t.Context(), server.Client(), server.URL)
+		server.Close()
+		if err == nil || int(calls.Load()) != tc.attempts {
+			t.Fatalf("HTTP %d calls=%d err=%v", tc.status, calls.Load(), err)
+		}
+	}
+}

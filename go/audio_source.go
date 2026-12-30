@@ -55,7 +55,7 @@ func openAudioRange(ctx context.Context, client *http.Client, target string, sta
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	s := &audioSource{ctx: ctx, cancel: cancel, client: client, url: target, offset: start, length: end, ranged: end > 0}
-	res, err := s.request(false)
+	res, err := s.open()
 	if err != nil {
 		cancel()
 		return nil, err
@@ -79,6 +79,35 @@ func openAudioRange(ctx context.Context, client *http.Client, target string, sta
 	}
 	s.response, s.validator = res, validator
 	return s, nil
+}
+
+// Retry a short outage before any bytes have reached FFmpeg. After the
+// first byte, Read alone owns recovery and validates the resume position.
+func (s *audioSource) open() (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		res, err := s.request(false)
+		if attempt == 2 || s.ctx.Err() != nil {
+			return res, err
+		}
+		if err != nil {
+			var op *net.OpError
+			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.As(err, &op) {
+				return nil, err
+			}
+		} else {
+			switch res.StatusCode {
+			case http.StatusRequestTimeout, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+				res.Body.Close()
+			default:
+				return res, nil
+			}
+		}
+		select {
+		case <-s.ctx.Done():
+			return nil, s.ctx.Err()
+		case <-time.After(250 * time.Millisecond << attempt):
+		}
+	}
 }
 
 func (s *audioSource) request(resume bool) (*http.Response, error) {

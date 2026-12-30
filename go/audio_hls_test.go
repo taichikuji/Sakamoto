@@ -150,7 +150,7 @@ func TestLiveAudioResumesWithoutSeekingAndStopsAtNaturalEOF(t *testing.T) {
 func TestHLSFragmentedMP4(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	audio, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-stream_loop", "12", "-i", "test-chime.wav", "-t", "3", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1").Output()
+	audio, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-stream_loop", "12", "-i", "test-chime.wav", "-t", "3", "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov+default_base_moof+skip_trailer", "-f", "mp4", "pipe:1").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,18 +161,25 @@ func TestHLSFragmentedMP4(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/":
-			io.WriteString(w, "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:3,\npart.m4s\n#EXT-X-ENDLIST\n")
-		case "/init.mp4":
+			io.WriteString(w, "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:3,\npart.m4s\n#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"init2.mp4\"\n#EXTINF:3,\npart2.m4s\n#EXT-X-ENDLIST\n")
+		case "/reference":
+			w.Write(audio)
+		case "/init.mp4", "/init2.mp4":
 			w.Write(audio[:split])
-		case "/part.m4s":
+		case "/part.m4s", "/part2.m4s":
 			w.Write(audio[split:])
 		}
 	}))
 	defer server.Close()
+	one, err := readStreamTestFrames(ctx, server.Client(), server.URL+"/reference", false)
+	if err != nil || len(one) < 140 {
+		t.Fatalf("reference frames=%d err=%v", len(one), err)
+	}
 	got, err := readStreamTestFrames(ctx, server.Client(), server.URL, false)
-	if err != nil || len(got) < 140 {
+	if err != nil || !reflect.DeepEqual(got, append(one, one...)) {
 		t.Fatalf("got %d packets err=%v", len(got), err)
 	}
+	t.Logf("%d packets across two fMP4 initialization maps", len(got))
 }
 
 func TestLiveAudioMP3CutTranscodesOnce(t *testing.T) {
@@ -262,5 +269,62 @@ func TestHLSByteRangesAndInterruptedSegment(t *testing.T) {
 	data, err := io.ReadAll(audioInput(source, false))
 	if err != nil || string(data) != "initpartmore" || requests.Load() != 4 {
 		t.Fatalf("data=%q requests=%d err=%v", data, requests.Load(), err)
+	}
+}
+
+func TestHLSDeltaUsesMediaSequenceAndCurrentMap(t *testing.T) {
+	var polls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			io.WriteString(w, r.URL.Path)
+			return
+		}
+		io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:41\n")
+		if polls.Add(1) == 1 {
+			io.WriteString(w, "#EXT-X-MAP:URI=\"init1\"\nfirst\n#EXT-X-MAP:URI=\"init2\"\nsecond\n")
+			return
+		}
+		io.WriteString(w, "#EXT-X-SKIP:SKIPPED-SEGMENTS=1,RECENTLY-REMOVED-DATERANGES=\"d1\"\n#EXT-X-MAP:URI=\"init2\"\nsecond\nthird\n#EXT-X-GAP\nmissing\n#EXT-X-MAP:URI=\"init3\"\nfifth\n#EXT-X-ENDLIST\n")
+	}))
+	defer server.Close()
+	source, err := openAudioSource(t.Context(), server.Client(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	input := audioInput(source, false)
+	for i, want := range []string{"/init1/first", "/init2/second/third", "/init3/fifth"} {
+		data, err := io.ReadAll(input)
+		if string(data) != want || (i < 2 && err != errHLSMapChange) || (i == 2 && err != nil) {
+			t.Fatalf("delta output %q err=%v", data, err)
+		}
+	}
+	if polls.Load() != 2 {
+		t.Fatal("unexpected refresh count", polls.Load())
+	}
+}
+
+func TestHLSTransientSegmentFailure(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			io.WriteString(w, "#EXTM3U\nfirst\nsecond\n#EXT-X-ENDLIST\n")
+			return
+		}
+		if r.URL.Path == "/second" && calls.Add(1) == 1 {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, r.URL.Path)
+	}))
+	defer server.Close()
+	source, err := openAudioSource(t.Context(), server.Client(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	data, err := io.ReadAll(audioInput(source, false))
+	if err != nil || string(data) != "/first/second" || calls.Load() != 2 {
+		t.Fatalf("body=%q calls=%d err=%v", data, calls.Load(), err)
 	}
 }

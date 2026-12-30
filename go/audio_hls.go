@@ -35,6 +35,7 @@ type hlsInput struct {
 	refreshAt time.Time
 	next      int64
 	init      hlsSegment
+	hasMedia  bool
 	pending   []hlsSegment
 	current   *audioSource
 }
@@ -60,6 +61,12 @@ func (h *hlsInput) Read(buf []byte) (int, error) {
 				return 0, err
 			}
 			continue
+		}
+		// FFmpeg ignores a second fMP4 movie header on one pipe. Finish
+		// this encoder before delivering the next initialization section.
+		if h.pending[0].restart {
+			h.pending[0].restart = false
+			return 0, errHLSMapChange
 		}
 		segment := h.pending[0]
 		target, err := h.base.Parse(segment.uri)
@@ -100,7 +107,10 @@ func (h *hlsInput) reload() error {
 	return h.parse(src, src.response.Request.URL)
 }
 
+var errHLSMapChange = errors.New("HLS initialization changed")
+
 type hlsSegment struct {
+	restart    bool
 	uri        string
 	start, end int64
 }
@@ -128,6 +138,7 @@ func parseHLSSegment(uri, interval string, prev hlsSegment) (hlsSegment, error) 
 
 var hlsMapRange = regexp.MustCompile(`(?:^|,)BYTERANGE="([^"]+)"`)
 var hlsURI = regexp.MustCompile(`(?:^|,)URI="([^"]+)"`)
+var hlsSkipped = regexp.MustCompile(`(?:^|,)SKIPPED-SEGMENTS=([0-9]+)(?:,|$)`)
 
 func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 	const limit = 2 << 20
@@ -138,10 +149,15 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 	if len(body) > limit || !strings.HasPrefix(string(body), "#EXTM3U") {
 		return errors.New("invalid or oversized HLS playlist")
 	}
-	var segments []hlsSegment
+	type part struct {
+		media, init   hlsSegment
+		gap           bool
+		discontinuity bool
+	}
+	var segments []part
 	var sequence int64
 	var duration int
-	var master, end bool
+	var master, end, gap, delta, discontinuity bool
 	var audio, interval string
 	var init, prev hlsSegment
 	for raw := range strings.SplitSeq(string(body), "\n") {
@@ -156,7 +172,7 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 			}
 		case "#EXT-X-MEDIA-SEQUENCE":
 			sequence, err = strconv.ParseInt(value, 10, 62)
-			if err != nil || sequence < 0 {
+			if err != nil || sequence < 0 || delta || len(segments) > 0 {
 				return errors.New("invalid HLS media sequence")
 			}
 		case "#EXT-X-TARGETDURATION":
@@ -166,8 +182,8 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 			}
 		case "#EXT-X-MAP":
 			match := hlsURI.FindStringSubmatch(value)
-			if match == nil || len(segments) > 0 {
-				return errors.New("unsupported HLS initialization map")
+			if match == nil {
+				return errors.New("invalid HLS initialization map")
 			}
 			var span string
 			if m := hlsMapRange.FindStringSubmatch(value); m != nil {
@@ -185,8 +201,22 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 			}
 		case "#EXT-X-BYTERANGE":
 			interval = value
+		case "#EXT-X-GAP":
+			gap = true
+		case "#EXT-X-DISCONTINUITY":
+			discontinuity = true
 		case "#EXT-X-SKIP":
-			return errors.New("unsupported HLS segment layout")
+			match := hlsSkipped.FindStringSubmatch(value)
+			if match == nil || delta || len(segments) != 0 {
+				return errors.New("invalid HLS delta update")
+			}
+			skipped, err := strconv.ParseUint(match[1], 10, 32)
+			if err != nil {
+				return errors.New("invalid HLS skipped count")
+			}
+			// A delta omits a prefix but retains the original media sequence.
+			sequence += int64(skipped)
+			delta = true
 		default:
 			if line != "" && line[0] != '#' {
 				if len(segments) >= 32768 {
@@ -197,11 +227,13 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 					return err
 				}
 				interval = ""
-				segments = append(segments, prev)
+				segments = append(segments, part{media: prev, init: init, gap: gap, discontinuity: discontinuity})
+				discontinuity = false
+				gap = false
 			}
 		}
 	}
-	if len(segments) == 0 {
+	if len(segments) == 0 && (!delta || master) {
 		return errors.New("empty HLS playlist")
 	}
 	if master {
@@ -209,7 +241,7 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 			return errors.New("nested HLS master playlist")
 		}
 		if audio == "" {
-			audio = segments[0].uri
+			audio = segments[0].media.uri
 		}
 		variant, err := base.Parse(audio)
 		if err != nil {
@@ -224,7 +256,7 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 			return errors.New("missing HLS target duration")
 		}
 		h.refreshAt = time.Now().Add(time.Duration(duration) * time.Second / 2)
-		if h.next == 0 {
+		if h.next == 0 && len(segments) > 3 {
 			// Start close to the live edge instead of downloading old history.
 			h.next = sequence + int64(len(segments)) - 3
 		}
@@ -233,11 +265,21 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 	// segments even when the server renews signed URLs on every refresh.
 	start := max(h.next-sequence, 0)
 	if start < int64(len(segments)) {
-		h.pending = segments[start:]
+		h.pending = make([]hlsSegment, 0, int64(len(segments))-start)
 		h.next = sequence + int64(len(segments))
-		if init.uri != "" && init != h.init {
-			h.init = init
-			h.pending = append([]hlsSegment{init}, h.pending...)
+		for _, p := range segments[start:] {
+			if p.gap {
+				continue
+			}
+			if p.init.uri != "" && (p.init != h.init || p.discontinuity) {
+				h.init = p.init
+				p.init.restart = h.hasMedia
+				h.pending = append(h.pending, p.init)
+			} else if p.discontinuity && h.hasMedia {
+				p.media.restart = true
+			}
+			h.pending = append(h.pending, p.media)
+			h.hasMedia = true
 		}
 	}
 	return nil

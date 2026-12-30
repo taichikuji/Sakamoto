@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func streamAudioFrames(ctx context.Context, client *http.Client, streamURL string, copyOpus, live bool, consume func(context.Context, func() ([]byte, error)) error) (playErr error) {
+func streamAudioFrames(ctx context.Context, client *http.Client, streamURL string, copyOpus, live bool, consume func(context.Context, func() ([]byte, error)) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Limit both startup and an ongoing stall without putting a short total
@@ -38,27 +38,31 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 		args = append(args, "-ac", "2", "-ar", "48000", "-c:a", "libopus", "-frame_duration", "20")
 	}
 	args = append(args, "-page_duration", "100000", "-f", "ogg", "pipe:1")
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/tmp", "LANG=C.UTF-8"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
-	cmd.Stdin = audioInput(source, live)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
+	input := audioInput(source, live)
+	var cmd *exec.Cmd
+	var frames oggOpus
+	start := func() error {
+		cmd = exec.CommandContext(ctx, "ffmpeg", args...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/tmp", "LANG=C.UTF-8"}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = time.Second
+		cmd.Stdin = input
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			return err
+		}
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		frames = oggOpus{src: out}
+		return nil
 	}
-	if err := cmd.Start(); err != nil {
+	if err := start(); err != nil {
 		return err
 	}
 	defer func() {
-		// At natural EOF the encoder must also have exited successfully. Do not
-		// turn a failed FFmpeg process into an apparently completed track.
-		if playErr == nil {
-			source.Close()
-			if err := cmd.Wait(); err != nil {
-				playErr = fmt.Errorf("audio process failed: %w", err)
-			}
+		if cmd == nil {
 			return
 		}
 		cancel()
@@ -66,7 +70,6 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 		cmd.Wait()
 	}()
 
-	frames := oggOpus{src: out}
 	first, err := frames.next()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -86,8 +89,29 @@ func streamAudioFrames(ctx context.Context, client *http.Client, streamURL strin
 		}
 		// Bound a stalled read, not a deliberate pause or DAVE recovery.
 		watchdog.Reset(15 * time.Second)
+		defer watchdog.Stop()
 		frame, err := frames.next()
-		watchdog.Stop()
+		if err != io.EOF {
+			return frame, err
+		}
+		// Wait joins the stdin pump. Only an explicit HLS boundary with
+		// a successful encoder exit may continue on the same voice session.
+		err = cmd.Wait()
+		cmd = nil
+		if err == nil {
+			return nil, io.EOF
+		}
+		if !errors.Is(err, errHLSMapChange) {
+			return nil, fmt.Errorf("audio process failed: %w", err)
+		}
+		if err := start(); err != nil {
+			cmd = nil
+			return nil, err
+		}
+		frame, err = frames.next()
+		if err == io.EOF {
+			return nil, errors.New("HLS map produced no audio")
+		}
 		return frame, err
 	})
 }
