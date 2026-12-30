@@ -33,21 +33,31 @@ RUN set -eu; \
     echo "$sha  /usr/local/bin/yt-dlp" | sha256sum -c -; chmod 755 /usr/local/bin/yt-dlp
 RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke -o /out/sakamoto-go .
 
+FROM build AS candidate-build
+RUN CGO_ENABLED=1 go build -trimpath -tags voicesmoke,candidate -o /out/sakamoto-go .
+
 FROM debian:trixie-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /app/data && chown 65534:65534 /app/data
 WORKDIR /app
 USER 65534:65534
+ENV SAKAMOTO_HEALTH_FILE=/tmp/sakamoto-health
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["/usr/local/bin/sakamoto-go", "--healthcheck"]
 ENTRYPOINT ["/usr/local/bin/sakamoto-go"]
 
-FROM runtime AS voice
+FROM runtime AS voice-runtime
 USER root
 COPY --from=build /opt/dave/lib/libdave.so /usr/local/lib/
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && rm -rf /var/lib/apt/lists/* && ldconfig
 COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
-COPY --from=build /out/sakamoto-go /usr/local/bin/
 COPY --from=build /usr/local/bin/yt-dlp /usr/local/bin/
 USER 65534:65534
+
+FROM voice-runtime AS voice
+COPY --from=build /out/sakamoto-go /usr/local/bin/
+
+FROM voice-runtime AS candidate
+COPY --from=candidate-build /out/sakamoto-go /usr/local/bin/
 
 FROM runtime AS text
 COPY --from=text-build /out/sakamoto-go /usr/local/bin/

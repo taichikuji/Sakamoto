@@ -1,0 +1,33 @@
+name: Go migration
+on:
+  push:
+    branches: [go-migration]
+    paths: ['go/**', '.github/workflows/go-migration.yml']
+  pull_request:
+    branches: [go-migration]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target build -t sakamoto-tests go
+      - run: |
+          docker run --rm --network none sakamoto-tests sh -ec '
+            test -z "$(gofmt -l *.go)"
+            go test ./...
+            go vet ./...
+            go test -race ./...
+            CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...
+            CGO_ENABLED=1 go vet -tags voicesmoke,daveprobe ./...
+            CGO_ENABLED=1 go test -race -tags voicesmoke,daveprobe ./...
+            CGO_ENABLED=1 go test -tags voicesmoke,daveprobe,candidate ./...
+          '
+      - run: docker build --target voice -t sakamoto-voice go
+      - run: docker build --target candidate -t sakamoto-candidate go
+      - run: docker build --target text -t sakamoto-text go

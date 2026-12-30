@@ -6,6 +6,8 @@ services:
       target: ${SAKAMOTO_GO_DOCKER_TARGET:-text}
     image: sakamoto-go-migration
     command: ["--token-file"]
+    environment:
+      SAKAMOTO_GO_MODERATION_GUILD_ID: ${SAKAMOTO_GO_MODERATION_GUILD_ID:-}
     stop_grace_period: 20s
     volumes:
       - development_data:/app/data

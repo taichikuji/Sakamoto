@@ -27,7 +27,8 @@ if [[ -n ${SAKAMOTO_GO_STEAM_TOKEN:-} ]]; then
     export SAKAMOTO_GO_STEAM_TOKEN
     integrations=(-f "$context/compose.steam.yml")
 fi
-export SAKAMOTO_GO_DOCKER_TARGET=text
+export SAKAMOTO_GO_DOCKER_TARGET="${SAKAMOTO_GO_DOCKER_TARGET:-text}"
+case $SAKAMOTO_GO_DOCKER_TARGET in text|voice|candidate) ;; *) fail "Use text, voice or candidate." ;; esac
 if (( $# == 1 )); then
     export SAKAMOTO_GO_DOCKER_TARGET=voice
     [[ -f $1 && -r $1 ]] || fail "Use a readable test clip."
