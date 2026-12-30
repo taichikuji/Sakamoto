@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"database/sql"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,7 +49,7 @@ func TestGoReadsPythonSchemaWithoutChangingTheRollbackCopy(t *testing.T) {
 		}
 	}
 	// Simulate an offline backup, never opening any deployment database.
-	if _, err = legacy.ExecContext(t.Context(), "VACUUM INTO ?", goPath); err != nil {
+	if err = snapshotDatabase(t.Context(), pythonPath, goPath); err != nil {
 		t.Fatal(err)
 	}
 	if err = legacy.Close(); err != nil {
@@ -121,5 +122,43 @@ func TestGoReadsPythonSchemaWithoutChangingTheRollbackCopy(t *testing.T) {
 	after, err := os.ReadFile(pythonPath)
 	if err != nil || sha256.Sum256(before) != sha256.Sum256(after) {
 		t.Fatal("rollback database changed", err)
+	}
+}
+
+func TestSnapshotIncludesWALAndRefusesOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "python #1?.sqlite"), filepath.Join(dir, "data", "go.sqlite")
+	if err := snapshotDatabase(t.Context(), src, dst); err == nil {
+		t.Fatal("missing input accepted")
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatal("missing input created")
+	}
+	uri := url.URL{Scheme: "file", Path: src}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("PRAGMA journal_mode=WAL; CREATE TABLE lobby_active(channel_id INTEGER PRIMARY KEY); INSERT INTO lobby_active VALUES (42)"); err != nil {
+		t.Fatal(err)
+	}
+	if err = snapshotDatabase(t.Context(), src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("DELETE FROM lobby_active"); err != nil {
+		t.Fatal(err)
+	}
+	if err = snapshotDatabase(t.Context(), src, dst); !os.IsExist(err) {
+		t.Fatalf("overwrite guard: %v", err)
+	}
+	copyDB, err := sql.Open("sqlite", dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copyDB.Close()
+	var id int
+	if err = copyDB.QueryRow("SELECT channel_id FROM lobby_active").Scan(&id); err != nil || id != 42 {
+		t.Fatalf("snapshot: %d %v", id, err)
 	}
 }
