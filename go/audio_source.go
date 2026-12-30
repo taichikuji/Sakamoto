@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -18,42 +19,88 @@ import (
 // that ignores Range must fail instead of replaying the beginning of a track.
 // Normal EOF never reconnects; the playback owner still controls cancellation.
 type audioSource struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	client    *http.Client
-	url       string
-	response  *http.Response
-	offset    int64
-	length    int64
-	validator string
-	pending   error
-	mu        sync.Mutex
-	closed    bool
+	ctx        context.Context
+	cancel     context.CancelFunc
+	client     *http.Client
+	url        string
+	response   *http.Response
+	offset     int64
+	length     int64
+	ranged     bool
+	validator  string
+	pending    error
+	live       bool
+	burstStart time.Time
+	retries    int
+	mu         sync.Mutex
+	closed     bool
+}
+
+func directAudioURL(query string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(query))
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, errors.New("provide a direct HTTP(S) audio URL")
+	}
+	return u, nil
 }
 
 func openAudioSource(ctx context.Context, client *http.Client, target string) (*audioSource, error) {
+	return openAudioRange(ctx, client, target, 0, 0)
+}
+
+// end is exclusive. A zero end requests the entire track.
+func openAudioRange(ctx context.Context, client *http.Client, target string, start, end int64) (*audioSource, error) {
+	if _, err := directAudioURL(target); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(ctx)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	s := &audioSource{ctx: ctx, cancel: cancel, client: client, url: target, offset: start, length: end, ranged: end > 0}
+	res, err := s.request(false)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Sakamoto (+https://github.com/taichikuji/Sakamoto)")
-	res, err := client.Do(req)
-	if err != nil {
-		cancel()
-		return nil, err
-	}
-	if res.StatusCode != http.StatusOK {
+	if s.ranged {
+		if !s.canResume(res) {
+			res.Body.Close()
+			cancel()
+			return nil, errors.New("invalid HLS byte range response")
+		}
+	} else if res.StatusCode != http.StatusOK {
 		res.Body.Close()
 		cancel()
 		return nil, fmt.Errorf("audio stream returned HTTP %d", res.StatusCode)
+	} else {
+		s.length = res.ContentLength
 	}
 	validator := res.Header.Get("ETag")
 	if validator == "" || strings.HasPrefix(validator, "W/") {
 		validator = res.Header.Get("Last-Modified")
 	}
-	return &audioSource{ctx: ctx, cancel: cancel, client: client, url: target, response: res, length: res.ContentLength, validator: validator}, nil
+	s.response, s.validator = res, validator
+	return s, nil
+}
+
+func (s *audioSource) request(resume bool) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, s.url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Sakamoto (+https://github.com/taichikuji/Sakamoto)")
+	if s.ranged {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", s.offset, s.length-1))
+	} else if resume && !s.live {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", s.offset))
+	}
+	if resume && !s.live && s.validator != "" {
+		req.Header.Set("If-Range", s.validator)
+	}
+	res, err := s.client.Do(req)
+	// Signed stream URLs must not reach the playback error log.
+	if failure, ok := err.(*url.Error); ok {
+		return nil, &url.Error{Op: failure.Op, Err: failure.Err}
+	}
+	return res, err
 }
 
 func (s *audioSource) Read(buf []byte) (int, error) {
@@ -86,8 +133,21 @@ func (s *audioSource) Read(buf []byte) (int, error) {
 		old := s.response
 		s.mu.Unlock()
 		old.Body.Close()
-		if attempt > 0 {
-			timer := time.NewTimer(time.Duration(1<<uint(attempt-1)) * 250 * time.Millisecond)
+		// A radio endpoint can send a few bytes before dropping repeatedly.
+		// Bound the burst across Read calls as well as within a single call.
+		retry := attempt
+		if s.live {
+			if time.Since(s.burstStart) > 30*time.Second {
+				s.burstStart, s.retries = time.Now(), 0
+			}
+			retry = s.retries
+			if retry >= 4 {
+				return 0, err
+			}
+			s.retries++
+		}
+		if retry > 0 {
+			timer := time.NewTimer(time.Duration(1<<uint(retry-1)) * 250 * time.Millisecond)
 			select {
 			case <-timer.C:
 			case <-s.ctx.Done():
@@ -95,16 +155,7 @@ func (s *audioSource) Read(buf []byte) (int, error) {
 				return 0, s.ctx.Err()
 			}
 		}
-		req, reqErr := http.NewRequestWithContext(s.ctx, http.MethodGet, s.url, nil)
-		if reqErr != nil {
-			return 0, reqErr
-		}
-		req.Header.Set("User-Agent", "Sakamoto (+https://github.com/taichikuji/Sakamoto)")
-		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", s.offset))
-		if s.validator != "" {
-			req.Header.Set("If-Range", s.validator)
-		}
-		res, reqErr := s.client.Do(req)
+		res, reqErr := s.request(true)
 		if reqErr != nil {
 			// EOF before response headers is a failed reconnect, never the
 			// successful end of the audio body we were resuming.
@@ -114,10 +165,7 @@ func (s *audioSource) Read(buf []byte) (int, error) {
 			s.pending = reqErr
 			continue
 		}
-		var start, end int64
-		var total string
-		count, parseErr := fmt.Sscanf(res.Header.Get("Content-Range"), "bytes %d-%d/%s", &start, &end, &total)
-		if res.StatusCode != http.StatusPartialContent || parseErr != nil || count != 3 || start != s.offset || end < start || (s.length >= 0 && total != fmt.Sprint(s.length)) {
+		if !s.canResume(res) {
 			res.Body.Close()
 			return 0, errors.New("audio source could not resume at the requested byte")
 		}
@@ -130,6 +178,31 @@ func (s *audioSource) Read(buf []byte) (int, error) {
 		s.response = res
 		s.mu.Unlock()
 	}
+}
+
+func (s *audioSource) canResume(res *http.Response) bool {
+	if s.live {
+		return res.StatusCode == http.StatusOK && res.ContentLength < 0
+	}
+	var start, end int64
+	var total string
+	count, err := fmt.Sscanf(res.Header.Get("Content-Range"), "bytes %d-%d/%s", &start, &end, &total)
+	if res.StatusCode != http.StatusPartialContent || err != nil || count != 3 || start != s.offset || end < start {
+		return false
+	}
+	if s.validator != "" {
+		name := "Last-Modified"
+		if strings.HasPrefix(s.validator, `"`) {
+			name = "ETag"
+		}
+		if value := res.Header.Get(name); value != "" && value != s.validator {
+			return false
+		}
+	}
+	if s.ranged {
+		return end == s.length-1 && res.ContentLength == s.length-s.offset
+	}
+	return s.length < 0 || (total == fmt.Sprint(s.length) && end == s.length-1)
 }
 
 func (s *audioSource) Close() error {

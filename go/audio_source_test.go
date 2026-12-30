@@ -22,6 +22,8 @@ func TestAudioSourceRejectsIgnoredChangedOrIncorrectRanges(t *testing.T) {
 		{"ignored", "", 200},
 		{"wrong offset", "bytes 0-3/8", 206},
 		{"changed length", "bytes 4-9/10", 206},
+		{"changed ETag", "bytes 4-7/8", 206},
+		{"short range", "bytes 4-5/8", 206},
 		{"missing range", "", 206},
 	} {
 		t.Run(reply.name, func(t *testing.T) {
@@ -35,6 +37,9 @@ func TestAudioSourceRejectsIgnoredChangedOrIncorrectRanges(t *testing.T) {
 				}
 				if r.Header.Get("Range") != "bytes=4-" || r.Header.Get("If-Range") != `"original"` {
 					t.Errorf("resume request lost position/validator: %v", r.Header)
+				}
+				if reply.name == "changed ETag" {
+					w.Header().Set("ETag", `"replacement"`)
 				}
 				w.Header().Set("Content-Range", reply.contentRange)
 				w.WriteHeader(reply.status)
@@ -143,5 +148,14 @@ func TestAudioSourceRetriesOnlyABoundedNumberOfTimes(t *testing.T) {
 	data, err := io.ReadAll(source)
 	if err == nil || string(data) != "1234" || calls.Load() != 5 || ctx.Err() != nil {
 		t.Fatalf("unbounded retries or replay: %q calls=%d err=%v ctx=%v", data, calls.Load(), err, ctx.Err())
+	}
+}
+
+func TestAudioSourceHidesSignedURLsOnFailure(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	_, err := openAudioSource(t.Context(), server.Client(), server.URL+"/token?signature=secret")
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("unexpected request failure: %v", err)
 	}
 }

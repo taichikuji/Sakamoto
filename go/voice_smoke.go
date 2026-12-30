@@ -331,16 +331,6 @@ func validateTestAudio(audio []byte) error {
 	return nil
 }
 
-func isOpus20ms(packet []byte) bool {
-	if len(packet) < 2 || len(packet) > 1275 || packet[0]&3 != 0 {
-		return false
-	}
-	config := packet[0] >> 3
-	return (config < 12 && config%4 == 1) ||
-		(config >= 12 && config < 16 && config%2 == 1) ||
-		(config >= 16 && config%4 == 3)
-}
-
 func playTestAudio(ctx context.Context, conn voice.Conn, channel snowflake.ID, audio []byte) error {
 	frames := voice.NewOpusReader(bytes.NewReader(audio))
 	defer frames.Close()

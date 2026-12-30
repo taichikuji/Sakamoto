@@ -370,7 +370,7 @@ func (r *musicRun) run(connection func() voice.Conn) {
 		started := false
 		var announcement sync.WaitGroup
 		if err == nil {
-			err = streamAudioFrames(play, r.owner.http, stream, copyOpus, func(ctx context.Context, next func() ([]byte, error)) error {
+			err = streamAudioFrames(play, r.owner.http, stream, copyOpus, track.Duration == "LIVE", func(ctx context.Context, next func() ([]byte, error)) error {
 				return sendVoiceFrames(ctx, conn, next, func() {
 					r.mu.Lock()
 					if play.Err() != nil {

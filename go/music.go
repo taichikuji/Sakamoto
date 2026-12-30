@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"strings"
 	"time"
 
@@ -26,14 +25,6 @@ func musicCommands() []discord.SlashCommandCreate {
 		}},
 		{Name: "stop", Description: "Stop the currently playing audio and disconnect."},
 	}, musicQueueCommands()...)
-}
-
-func directAudioURL(query string) (*url.URL, error) {
-	u, err := url.Parse(strings.TrimSpace(query))
-	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, errors.New("provide a direct HTTP(S) audio URL")
-	}
-	return u, nil
 }
 
 func handleMusic(ctx context.Context, e *events.ApplicationCommandInteractionCreate, guild snowflake.ID, data discord.SlashCommandInteractionData, m *musicPlayback) {
