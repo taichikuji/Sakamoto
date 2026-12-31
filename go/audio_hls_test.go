@@ -66,6 +66,17 @@ func TestHLSRejectsUnsafeOrUnsupportedReferences(t *testing.T) {
 		"file:///tmp/test.ts",
 		"https://name@example.com/test",
 		"#EXT-X-KEY:METHOD=AES-128,URI=\"key\"\nsegment",
+		`#EXT-X-KEY:METHOD=AES-128,URI="file:///key"
+segment`,
+		`#EXT-X-KEY:METHOD=AES-128,URI="key",KEYFORMAT="other"
+segment`,
+		`#EXT-X-KEY:METHOD=SAMPLE-AES,URI="key"
+segment`,
+		`#EXT-X-KEY:METHOD=AES-128,URI="key",IV=0xzz
+segment`,
+		`#EXT-X-KEY:METHOD=AES-128,URI="key"
+#EXT-X-MAP:URI="init"
+segment`,
 		"#EXT-X-BYTERANGE:80\nsegment",
 		"#EXT-X-STREAM-INF:BANDWIDTH=1000\n/recursive",
 		strings.Repeat("x", 2<<20),

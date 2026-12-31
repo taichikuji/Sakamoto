@@ -4,6 +4,8 @@ package main
 
 import (
 	"bufio"
+	"crypto/cipher"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net/url"
@@ -37,7 +39,9 @@ type hlsInput struct {
 	init      hlsSegment
 	hasMedia  bool
 	pending   []hlsSegment
-	current   *audioSource
+	current   io.ReadCloser
+	keyURL    string
+	block     cipher.Block
 }
 
 func (h *hlsInput) Read(buf []byte) (int, error) {
@@ -74,7 +78,7 @@ func (h *hlsInput) Read(buf []byte) (int, error) {
 			return 0, errors.New("invalid HLS segment URI")
 		}
 		h.pending = h.pending[1:]
-		h.current, err = openAudioRange(h.root.ctx, h.root.client, target.String(), segment.start, segment.end)
+		h.current, err = h.readSegment(target.String(), segment)
 		if err != nil {
 			return 0, err
 		}
@@ -110,6 +114,7 @@ func (h *hlsInput) reload() error {
 var errHLSMapChange = errors.New("HLS initialization changed")
 
 type hlsSegment struct {
+	key        hlsKey
 	restart    bool
 	uri        string
 	start, end int64
@@ -160,6 +165,7 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 	var master, end, gap, delta, discontinuity bool
 	var audio, interval string
 	var init, prev hlsSegment
+	var key hlsKey
 	for raw := range strings.SplitSeq(string(body), "\n") {
 		line := strings.TrimSpace(raw)
 		tag, value, _ := strings.Cut(line, ":")
@@ -190,14 +196,19 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 				span = m[1]
 			}
 			init, err = parseHLSSegment(match[1], span, hlsSegment{})
+			if key.uri != "" && !key.explicit {
+				return errHLSKey
+			}
+			init.key = key
 			if err != nil {
 				return err
 			}
 		case "#EXT-X-ENDLIST":
 			end = true
 		case "#EXT-X-KEY":
-			if value != "METHOD=NONE" {
-				return errors.New("encrypted HLS is unsupported")
+			key, err = parseHLSKey(value)
+			if err != nil {
+				return err
 			}
 		case "#EXT-X-BYTERANGE":
 			interval = value
@@ -223,6 +234,10 @@ func (h *hlsInput) parse(src io.Reader, base *url.URL) error {
 					return errors.New("too many HLS segments")
 				}
 				prev, err = parseHLSSegment(line, interval, prev)
+				prev.key = key
+				if key.uri != "" && !key.explicit {
+					binary.BigEndian.PutUint64(prev.key.iv[8:], uint64(sequence)+uint64(len(segments)))
+				}
 				if err != nil {
 					return err
 				}

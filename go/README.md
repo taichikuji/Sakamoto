@@ -180,9 +180,9 @@ candidate, including YouTube text search and the original autocomplete. It
 resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
 include the original queue, skip, four queue-card controls, URL playlists and
-partial availability. Stage admission, clear HLS playlists and interrupted radio recovery are
+partial availability. Stage admission, HLS playlists and interrupted radio recovery are
 implemented. Stage speaker state and actual Discord playback remain unverified.
-Clear HLS includes delta updates, gaps, discontinuities and map changes. Encrypted HLS is unsupported. The default text target
+Clear HLS includes delta updates, gaps, discontinuities and map changes. Whole-segment AES-128 supports playlist-provided identity keys and segments up to 16 MiB. SAMPLE-AES and DRM are unsupported. The default text target
 has no extractor or native audio dependency. The native candidate registers
 the original `/radio search` and `/radio balloon`, including autocomplete, and
 shares music's queue, controls and `/stop`; real Discord acceptance is pending.
