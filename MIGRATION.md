@@ -9,7 +9,7 @@
 
 Only the full build with --production can write global commands. No guild selection is required. The default development mode only replaces the selected guild catalogue, never globals. This supersedes all historical notes on legacy global cleanup. Owners can synchronize the global tree and the invoking guild's empty local tree as in Python. Moderation uses guild permissions, saved configuration and role checks in production. Development keeps its explicit destructive-action opt-in.
 
-**Automated**. Compared all 19 commands and 33 help details with a fresh export from 9061eb8 using dummy credentials. Contexts are guild-only. DisGo REST requests went to a local test server. Per-guild voice slots, stale callbacks, lobby reservations and cleanup were tested locally. Neither live global registration nor production deployment was attempted.
+**Automated**. Compared all 19 commands and 33 help details with a fresh export from 9061eb8 using dummy credentials. Contexts are guild-only. DisGo REST requests went to a local test server. Per-guild voice slots, rapid rejoin during cleanup, stale callbacks, lobby reservations and cleanup were tested locally. Neither live global registration nor production deployment was attempted.
 
 **Pending live checks**. Use only a separate development application, disposable data and consenting test accounts. The authorized server had three regular voice channels and zero Stage channels at inspection. No development Steam key was configured.
 

@@ -167,6 +167,8 @@ func configureVoice(ctx context.Context, selectedGuild func() snowflake.ID, l *l
 				case "play", "stop", "queue", "skip":
 					if music := players.get(*e.GuildID(), true); music != nil {
 						handleMusic(ctx, e, *e.GuildID(), data, music)
+					} else {
+						voiceReply(ctx, e, ":x: The voice session ended. Try the command again.")
 					}
 				}
 			}),
@@ -187,6 +189,8 @@ func configureVoice(ctx context.Context, selectedGuild func() snowflake.ID, l *l
 				if id := e.GuildID(); ok && id != nil && allowsGuild(guild, *id) && lifetime.Err() == nil && data.CommandName() == "radio" {
 					if music := players.get(*id, true); music != nil {
 						handleRadio(ctx, e, *id, data, music)
+					} else {
+						voiceReply(ctx, e, ":x: The voice session ended. Try the command again.")
 					}
 				}
 			}),

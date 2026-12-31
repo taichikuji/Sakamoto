@@ -269,9 +269,8 @@ func (m *musicPlayback) reserveInteraction(e *events.ApplicationCommandInteracti
 	if e.Channel().ID() == 0 {
 		return nil, ":x: This command must be used in a text channel."
 	}
-	value, cached := e.Client().Caches.Channel(channel)
-	target, ok := value.(discord.GuildChannel)
-	if !cached || !ok || target.GuildID() != guild || (target.Type() != discord.ChannelTypeGuildVoice && target.Type() != discord.ChannelTypeGuildStageVoice) {
+	target, ok := e.Client().Caches.Channel(channel)
+	if !ok || target.GuildID() != guild || (target.Type() != discord.ChannelTypeGuildVoice && target.Type() != discord.ChannelTypeGuildStageVoice) {
 		return nil, ":x: You need to be in a voice channel to use this command."
 	}
 	return m.reserve(guild, channel, func() voice.Conn { return m.newConn(e.Client(), guild) })

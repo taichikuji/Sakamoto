@@ -1,5 +1,8 @@
 # Migration notes
 
+## Fast guild rejoin — 2026-12-31
+
+A focused regression reproduced a replacement player being admitted while its predecessor was still closing. The pinned DisGo manager returns the existing connection for a guild until Close removes it. The player registry now reserves that guild until cleanup completes, rejects late reservations and leaves other guilds independent. The regression and related native audio tests passed under the race detector. Stage admission now uses DisGo's actual GuildStageVoiceChannel type in the offline test. This is separate from audible Stage acceptance.
 ## Multi-server runtime — 2026-12-31
 
 Rechecked origin/main at 9061eb8. The full candidate accepts --production with TOKEN and optional STEAM_TOKEN. The default, --development and --token-file modes stay guild-only. Removed app-specific checks and the legacy development global wipe. A separate Compose file uses a required writable snapshot directory. No production service was started. The previous development registration restriction is superseded by this explicit mode split.

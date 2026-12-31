@@ -21,8 +21,8 @@ type guildPlayers struct {
 func (p *guildPlayers) get(id snowflake.ID, create bool) *musicPlayback {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	m := p.players[id]
-	if m == nil && create && id != 0 && p.players != nil && p.ctx.Err() == nil {
+	m, exists := p.players[id]
+	if !exists && create && id != 0 && p.players != nil && p.ctx.Err() == nil {
 		m = newMusicPlayback(p.ctx, &voiceTestSession{}, p.sources)
 		p.players[id] = m
 	}
@@ -38,9 +38,16 @@ func (p *guildPlayers) leave(id snowflake.ID) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if m := p.players[id]; m != nil {
-		delete(p.players, id)
+		// DisGo reuses a guild connection until Close removes it. Reserve
+		// this key until cleanup finishes so a fast rejoin cannot inherit it.
+		p.players[id] = nil
 		m.cancel()
-		p.leaving.Go(func() { closePlayer(m) })
+		p.leaving.Go(func() {
+			closePlayer(m)
+			p.mu.Lock()
+			delete(p.players, id)
+			p.mu.Unlock()
+		})
 	}
 }
 
@@ -50,6 +57,9 @@ func (p *guildPlayers) close() {
 	p.players = nil
 	p.mu.Unlock()
 	for _, m := range players {
+		if m == nil {
+			continue
+		}
 		closePlayer(m)
 	}
 	p.leaving.Wait()

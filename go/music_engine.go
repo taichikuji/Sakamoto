@@ -77,6 +77,9 @@ func (m *musicPlayback) work(fn func()) bool {
 func (m *musicPlayback) reserve(guild, channel snowflake.ID, connection func() voice.Conn) (*musicRun, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closed || m.ctx.Err() != nil {
+		return nil, ":x: The voice session ended. Try the command again."
+	}
 	r := m.active
 	if r == nil {
 		play, ok := m.slot.begin(m.ctx, channel)

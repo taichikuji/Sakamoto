@@ -397,13 +397,9 @@ func dispatchMusicMemberLeave(t *testing.T, client *bot.Client, slot *voiceTestS
 
 // Stage admission follows Python. Discord still controls whether the bot
 // has been promoted to speaker, which needs a real Stage test.
-type stageTestChannel struct{ discord.GuildVoiceChannel }
-
-func (stageTestChannel) Type() discord.ChannelType { return 13 }
-
 func TestStagePlaybackAdmission(t *testing.T) {
 	m, client, api, opens := musicControlFixture(t)
-	var stage stageTestChannel
+	var stage discord.GuildStageVoiceChannel
 	if err := json.Unmarshal([]byte(`{"id":"43","guild_id":"42","type":13}`), &stage); err != nil {
 		t.Fatal(err)
 	}
