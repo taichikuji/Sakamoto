@@ -1,5 +1,11 @@
 # Migration notes
 
+## YouTube extractor checkpoint — 2026-12-31
+
+A real search exceeded the 8 MiB stdout budget and was incorrectly reported as cancellation. yt-dlp now prints only playback fields for each item and a final playlist marker. The limit stays in force. The same search produced 1,518 bytes plus a 22-byte marker. A native offline regression exercises yt-dlp with a 9 MiB subtitle field. Flat playlists stay capped at 50 and still refresh each queued item.
+
+The first live attempt after shrinking metadata reached HTTP 403. The subsequent search with yt-dlp's selected-format check delivered 3,251 frames in 65 seconds through real FFmpeg. Searches enable that check before caching. URL inputs and flat playlist entries avoid the extra probe. This verifies recovery on the observed search, not universal provider availability. An independent direct URL delivered 3,251 frames in 65 seconds using YouTube 251 Opus passthrough. No external stream was transmitted to Discord.
+
 ## Native verification — 2026-12-31
 
 The network recovered. Remote main is 9061eb8 (only dependency changes since 9fc5d9b). Remote go-migration includes 249c083 and d423b4f. [Actions run 52769551931](https://github.com/taichikuji/Sakamoto/actions/runs/52769551931) passed both native runners. Locked Python (discord.py 2.7.1, davey 0.1.7) passed 45 tests. A clean clone built the Go text and candidate targets without Python bot files in the Docker context. Standalone yt-dlp embeds an interpreter. The candidate registered 18 guild commands without Steam. The only intentional registration/help difference was guild-scoped /sync.

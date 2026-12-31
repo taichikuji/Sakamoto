@@ -13,7 +13,7 @@ The following summary supersedes historical checkpoints below. The gateway check
 | --- | --- | --- |
 | Python | All 45 tests passed with locked dependencies at 9061eb8 | Keep as reference |
 | Commands | 18 of 19 command registrations and 32 of 33 private help details matched. Only /sync describes guild-only scope. The candidate registered 18 commands on Yui without Steam or probes. | Actual interactions, owner reload, Steam key, moderation and room lifecycle |
-| Audio | Native and race suites passed with FFmpeg and libdave, including HLS maps, interrupted HTTP, queue and session ownership. Real autocomplete, 50-entry playlist metadata, Opus URL and Radio Garden metadata passed. | Oversized search metadata, live Discord playback, DAVE recovery, Stage, controls, radio, long sessions and encrypted HLS |
+| Audio | Native and race suites passed with FFmpeg and libdave, including HLS maps, interrupted HTTP, queue and session ownership. Real autocomplete, 50-entry playlist metadata, Opus URL, search with large translated captions and Radio Garden metadata passed. | Live Discord playback, DAVE recovery, Stage, controls, radio, long sessions and encrypted HLS |
 | Lifecycle and storage | Compiled modules reload with rollback on setup failure. Snapshot from Python schema, WAL recovery, overwrite refusal and reverse read tested. | Live source changes require rebuilding. Rehearse cutover separately. |
 | Packaging | Candidate and text images built from a clean clone. Linux ARM64 and AMD64 CI passed. Both full bots started and stopped in Discord. The candidate recovered its live gateway connection under the same PID. | Full playback benchmark and long-run stability |
 

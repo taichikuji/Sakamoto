@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -220,7 +221,8 @@ func TestMusicRejectsMalformedAndUnplayableMetadata(t *testing.T) {
 func TestMusicSearchPreservesQueryAndReusesCasefoldedCache(t *testing.T) {
 	binary, dir := extractorFixture(t, `printf '%s\n' "$@" > arguments
 printf x >> calls
-printf '%s' '{"_type":"playlist","entries":[{"id":"video","extractor_key":"Youtube","url":"https://stream.test/a","title":"Track","format_id":"251","acodec":"opus"}]}'
+printf '%s' '{"id":"video","extractor_key":"Youtube","url":"https://stream.test/a","title":"Track","format_id":"251","acodec":"opus"}
+{"_type":"playlist"}'
 `)
 	sources := newMusicSources(t.Context(), binary)
 	defer sources.close()
@@ -237,7 +239,7 @@ printf '%s' '{"_type":"playlist","entries":[{"id":"video","extractor_key":"Youtu
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "arguments"))
 	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
-	if string(calls) != "x" || !strings.Contains(string(args), "--no-flat-playlist\n") || !strings.HasSuffix(string(args), "--\nytsearch1:Straße\n") {
+	if string(calls) != "x" || !strings.Contains(string(args), "--no-flat-playlist\n--check-formats\n") || !strings.HasSuffix(string(args), "--\nytsearch1:Straße\n") {
 		t.Fatalf("calls=%q args=%q", calls, args)
 	}
 	if expires := sources.cache["strasse"].expires; !expires.After(time.Now().Add(28 * time.Minute)) {
@@ -288,5 +290,43 @@ func TestMusicLookupTimingDoesNotLogQueries(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "music_source_lookup outcome=failed elapsed_ms=") || strings.Contains(logs.String(), "example.test") {
 		t.Fatal("expected timing without the requested URL")
+	}
+}
+
+func TestExtractorPrintsOnlyPlaybackFields(t *testing.T) {
+	binary, _ := extractorFixture(t, `for arg; do
+ case "$arg" in
+ --dump-single-json|--check-formats) exit 1;;
+ esac
+done
+printf '%s\n' '{"_type":"url","title":"First","webpage_url":"https://page.test/1"}' '{"_type":"url","title":"Second","webpage_url":"https://page.test/2"}' '{"_type":"playlist"}'
+`)
+	info, err := extractMusicSource(t.Context(), binary, "https://page.test/playlist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Type != "playlist" || len(info.Entries) != 2 || info.Entries[1].title() != "Second" {
+		t.Fatalf("lost playlist: %#v", info)
+	}
+}
+
+func TestMusicLargeCaptionMetadataWithYTDLP(t *testing.T) {
+	extractor, err := exec.LookPath("yt-dlp")
+	if err != nil {
+		t.Skip("requires the native image's yt-dlp")
+	}
+	binary, dir := extractorFixture(t, fmt.Sprintf("exec '%s' --load-info-json info.json \"$@\"\n", extractor))
+	// A real search result contained 11 MB of translated captions. Keep
+	// the extractor's input large without checking a huge fixture into Git.
+	data := `{"id":"test","title":"Lecture","extractor":"youtube","extractor_key":"Youtube","url":"https://stream.test/a.webm","webpage_url":"https://page.test/a","format_id":"251","acodec":"opus","vcodec":"none","automatic_captions":{"en":[{"url":"` + strings.Repeat("x", 9<<20) + `"}]}}`
+	if err = os.WriteFile(filepath.Join(dir, "info.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	track, err := extractMusicSource(t.Context(), binary, "https://page.test/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if track.title() != "Lecture" || !track.copyOpus() || track.URL != "https://stream.test/a.webm" {
+		t.Fatal("playback fields lost")
 	}
 }

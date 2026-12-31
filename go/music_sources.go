@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -105,16 +106,24 @@ func extractMusicSource(ctx context.Context, binary, query string) (*musicMetada
 	if query == "" {
 		return nil, errors.New("empty music query")
 	}
-	target, flat := query, "--flat-playlist"
+	target, options := query, []string{"--flat-playlist"}
 	if _, err := directAudioURL(query); err != nil {
-		target, flat = "ytsearch1:"+query, "--no-flat-playlist"
+		// Check the selected search format before caching it. Do not probe
+		// arbitrary input URLs or each flat playlist entry.
+		target, options = "ytsearch1:"+query, []string{"--no-flat-playlist", "--check-formats"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--ignore-config", "--no-cache-dir", "--no-plugin-dirs",
-		"--no-warnings", "--quiet", "--skip-download", "--dump-single-json", "--force-ipv4",
-		"--socket-timeout", "10", "--retries", "1", flat, "--playlist-end", "50",
-		"-f", "ba[acodec=opus]/ba[ext=m4a]/bestaudio/best", "--", target)
+		"--no-warnings", "--quiet", "--skip-download", "--force-ipv4",
+		// Full extractor JSON includes multi-megabyte translated subtitles.
+		// Print one compact record per track, then a marker for playlists.
+		"--print", "%(.{_type,id,extractor_key,webpage_url,original_url,url,title,duration,duration_string,acodec,format_id})j",
+		"--print", "playlist:%(.{_type})j",
+		"--socket-timeout", "10", "--retries", "1", "--playlist-end", "50",
+		"-f", "ba[acodec=opus]/ba[ext=m4a]/bestaudio/best")
+	cmd.Args = append(cmd.Args, options...)
+	cmd.Args = append(cmd.Args, "--", target)
 	// yt-dlp's standalone executable can spawn a child. Cancel the entire
 	// process group, including probes, and never inherit bot credentials.
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8"}
@@ -134,26 +143,44 @@ func extractMusicSource(ctx context.Context, binary, query string) (*musicMetada
 		cancel()
 	}
 	err = cmd.Wait()
+	if len(data) > limit {
+		return nil, errors.New("extractor output exceeded size limit")
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if readErr != nil || len(data) > limit {
+	if readErr != nil {
 		return nil, errors.New("invalid extractor output")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("extract audio: %w", err)
 	}
-	var info *musicMetadata
-	if json.Unmarshal(data, &info) != nil || info == nil {
-		return nil, errors.New("invalid extractor metadata")
+	return decodeMusicMetadata(data)
+}
+
+func decodeMusicMetadata(data []byte) (*musicMetadata, error) {
+	var tracks []*musicMetadata
+	for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
+		var track *musicMetadata
+		if json.Unmarshal(line, &track) != nil || track == nil {
+			return nil, errors.New("invalid extractor metadata")
+		}
+		if track.Type == "playlist" || track.Type == "multi_video" {
+			if len(tracks) == 0 {
+				return nil, errors.New("no results found")
+			}
+			track.Entries = tracks
+			return track, nil
+		}
+		if len(tracks) == 50 {
+			return nil, errors.New("too many extractor entries")
+		}
+		tracks = append(tracks, track)
 	}
-	if _, err := info.first(); err != nil {
-		return nil, err
-	}
-	if info.Entries == nil && info.URL == "" {
+	if len(tracks) != 1 || tracks[0].URL == "" {
 		return nil, errors.New("extractor returned no playable URL")
 	}
-	return info, nil
+	return tracks[0], nil
 }
 
 type cachedMusic struct {

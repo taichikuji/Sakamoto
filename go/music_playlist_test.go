@@ -16,9 +16,15 @@ import (
 
 func playlistExtractor(t *testing.T, m *musicPlayback, entries []*musicMetadata, unavailable string) {
 	t.Helper()
-	playlist, _ := json.Marshal(musicMetadata{Type: "playlist", Entries: entries})
+	var playlist strings.Builder
+	for _, entry := range entries {
+		if err := json.NewEncoder(&playlist).Encode(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	playlist.WriteString(`{"_type":"playlist"}`)
 	base := m.sources.binary
-	body := fmt.Sprintf("case \"$*\" in\n*https://page.test/playlist*) printf '%%s' '%s' ;;\n", playlist)
+	body := fmt.Sprintf("case \"$*\" in\n*https://page.test/playlist*) printf '%%s' '%s' ;;\n", playlist.String())
 	if unavailable != "" {
 		body += fmt.Sprintf("*%s*) printf '%%s' '{}' ;;\n", unavailable)
 	}
