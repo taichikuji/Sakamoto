@@ -1,5 +1,11 @@
 # Migration notes
 
+## Candidate rehearsal — 2026-12-31
+
+A clean ARM64 clone at fbe2e67 built the candidate from go/ alone. It links libdave and ships FFmpeg 9.1 and standalone yt-dlp 2026.12.06. The image has no system Python. The [extractor CI](https://github.com/taichikuji/Sakamoto/actions/runs/52927554534) passed on both architectures. The [HLS CI](https://github.com/taichikuji/Sakamoto/actions/runs/52927984477) passed native AMD64 and ARM64 tests, vet, race and all three image builds.
+
+Rehearsed the go/README.md snapshot command offline using UID 1000 and a read-only database created from testdata/python-schema.sql with a synthetic Steam link. Yui started against the copy, reached healthy in 3.21 s, registered 18 commands only in the selected guild and exited 0 on SIGTERM. Python sqlite3 reopened both databases read-only. Both passed integrity_check and retained the link. The original SHA-256 stayed unchanged. Go added only lobby_control_state to the seven original tables in the copy. No production data was used. Switching back to the original discards subsequent changes unless separately reconciled.
+
 ## HLS identity keys — 2026-12-31
 
 Python delegates HLS to FFmpeg. Go now handles whole-segment AES-128 per [RFC 8216 sections 4.3.2.4 and 5](https://www.rfc-editor.org/rfc/rfc8216#section-5) through the existing checked HTTP client. Only the current identity key is cached in the stream. Each encrypted segment is buffered up to 16 MiB. Clear playback remains streaming. SAMPLE-AES and other key formats are rejected.
