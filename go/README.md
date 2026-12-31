@@ -1,8 +1,51 @@
 # Sakamoto-Go
 
-An experimental port on `go-migration`, based on the local `go-dot` commit
-recorded in [MIGRATION.md](../MIGRATION.md). It only registers commands in one test
-server. The Python bot, its deployment and database are untouched.
+The Go bot builds entirely from this directory. The native image includes
+FFmpeg, libdave and the standalone yt-dlp executable. There is no system
+Python or Python bot dependency. yt-dlp bundles its own interpreter.
+
+## Candidate
+
+From the repository root, use a separate development `.env` with `TOKEN` and run
+
+```sh
+SAKAMOTO_GO_DOCKER_TARGET=candidate SAKAMOTO_GO_GUILD_ID=1356701592157556987 bash go/init-docker.sh
+```
+
+This image omits all three diagnostic commands. It checks the development
+application and server IDs before registration. With direct Docker runs,
+the candidate accepts `TOKEN` and optional `STEAM_TOKEN`. The launcher uses
+Compose secrets as described below. Keep moderation disabled unless testing
+with disposable channels and explicit permission. Use `/info` to test the
+candidate. Use the other build targets for the diagnostics described below.
+
+## SQLite copy and rollback
+
+Rehearse with synthetic or authorized development data. Stop writers and
+keep the source directory intact, including any SQLite WAL and SHM files.
+Build the candidate and create a fresh destination directory on a filesystem
+that supports hard links. For a test copy readable by your local user, run
+
+```sh
+docker build --target candidate -t sakamoto-go go
+mkdir -p go-rehearsal
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/legacy-copy:/source:ro" -v "$PWD/go-rehearsal:/copy" \
+  sakamoto-go --snapshot /source/sakamoto.sqlite /copy/sakamoto-go.sqlite
+```
+
+The snapshot checks for known tables, copies committed data with SQLite
+and verifies integrity before publishing the new file. A pre-existing
+destination causes failure. Mount the destination directory at `/app/data`
+and run with the same UID/GID or grant the container user (65534) write
+access to the copy and its directory. Never share a writable database
+between versions. The Compose launcher uses a separate volume by default.
+
+To roll back, stop Go and keep its database for reconciliation. Restore the
+original Python service with its untouched volume. Writes made after the
+snapshot are absent from that original. Reconcile any pending rejoin bans
+and temporary channels before switching writers. Original active rooms
+without stored owners cannot recover owner-only controls automatically.
 
 ## Base milestone on Linux ARM64
 
@@ -21,7 +64,20 @@ from it as a container secret, not a container environment variable. Use the
 one you already use for the Python **dev** bot on this VM, not production.
 The launcher builds and runs a foreground test container under the separate
 `sakamoto-go-migration` Compose project; Ctrl-C stops and removes the container.
-It builds the text-only Docker target by default; no voice or radio is enabled.
+It builds the text-only Docker target by default. To run the voice target
+without mounting a test clip, use `SAKAMOTO_GO_DOCKER_TARGET=voice bash go/init-docker.sh`.
+Both targets check the gateway health marker every 30 seconds. The marker
+expires after 45 seconds. A failed health check does not restart the process.
+
+The application owner can use `/load`, `/unload` and `/reload` with a compiled
+extension name such as `integrations.anilist`. Use `/sync` to refresh the guild
+catalogue after adding or removing commands. Replacing source code requires
+a new binary. The shared playback engine survives a music module reload.
+
+Leave `SAKAMOTO_GO_MODERATION_GUILD_ID` unset for ordinary development.
+Setting it to the selected guild ID enables real message deletion, softbans,
+voice disconnections and temporary permission changes. Pending rejoin bans
+are only processed with that setting enabled.
 If the bot is only in one server, that server is detected automatically.
 If it is in several, set `SAKAMOTO_GO_GUILD_ID` in your environment to select
 one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
@@ -124,9 +180,9 @@ candidate, including YouTube text search and the original autocomplete. It
 resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
 include the original queue, skip, four queue-card controls, URL playlists and
-partial availability. They are still a candidate without Stage, HLS or complete
-source-reconnection parity; real
-provider slash-command/listening acceptance is pending. The default text target
+partial availability. Stage admission, clear HLS playlists and interrupted radio recovery are
+implemented. Stage speaker state and actual Discord playback remain unverified.
+Clear HLS includes delta updates, gaps, discontinuities and map changes. Encrypted HLS is unsupported. The default text target
 has no extractor or native audio dependency. The native candidate registers
 the original `/radio search` and `/radio balloon`, including autocomplete, and
 shares music's queue, controls and `/stop`; real Discord acceptance is pending.
@@ -165,3 +221,14 @@ SAKAMOTO_CHECK_MUSIC_URL='https://www.youtube.com/watch?v=dQw4w9WgXcQ' \
 
 This checks at least 60 seconds of actual provider audio using a stand-in voice
 transport; it never replaces Discord/listening checks in `MIGRATION.md`.
+
+
+### Offline audio checks
+
+With Go and FFmpeg on PATH, these checks exercise the actual HTTP reader,
+Ogg parser, FFmpeg and gateway marker without downloading SDK dependencies.
+
+```sh
+go vet -tags voicesmoke audio*.go health*.go
+go test -race -tags voicesmoke audio*.go health*.go
+```

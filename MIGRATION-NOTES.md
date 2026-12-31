@@ -1,5 +1,49 @@
 # Migration notes
 
+## Native verification — 2026-12-31
+
+The network recovered. Remote main is 9061eb8 (only dependency changes since 9fc5d9b). Remote go-migration includes 249c083 and d423b4f. [Actions run 52769551931](https://github.com/taichikuji/Sakamoto/actions/runs/52769551931) passed both native runners. Locked Python (discord.py 2.7.1, davey 0.1.7) passed 45 tests. A clean clone built the Go text and candidate targets without Python bot files in the Docker context. Standalone yt-dlp embeds an interpreter. The candidate registered 18 guild commands without Steam. The only intentional registration/help difference was guild-scoped /sync.
+
+| Full bot, Linux ARM64 | Container start to health | Median RSS | Idle CPU | Shutdown |
+| --- | --- | --- | --- | --- |
+| Python main | 4.643 s | 64.19 MiB | 0.388% | 0.230 s |
+| Go native development build | 3.028 s | 23.88 MiB | 0.115% | 0.207 s |
+
+One sequential 60-second idle run each, same Yui guild, 1 CPU, 512 MiB, fresh disposable storage, Steam off, no playback. RSS sampled every 500 ms across container processes. CPU is cgroup usage divided by elapsed time. Both healthchecks passed and both exited 0. No load or sustained stability conclusion.
+
+The live voice test connected to the guild but timed out after 360 s without a listener in vc. No voice negotiation took place. Repeat with a human in channel 1524863579369766993 and authorized local audio before claiming DAVE recovery. Never run two instances with the same token. The live provider checks used a separate stand-in transport. A 19 s YouTube URL produced 951 packets, 50 playlist entries resolved, and AniList and Radio Garden returned real metadata. Search failed on a result with 11,419,492 bytes of JSON, including about 11 MB of automatic captions. HLS tests recovered both fMP4 sections (322 packets) and cover delta updates, gaps and 503 retries.
+
+### Discord gateway recovery on d423b4f
+
+Yui connected in the ARM64 candidate from the clean clone, passed its executable healthcheck after 2.2 s and registered 18 commands. Disconnected only that container from its temporary Docker network. The marker became unhealthy after 89.11 s (including Discord heartbeat detection). After restoring the network and same IP, the check passed again after 14.77 s without a PID change. SIGTERM exited 0. Removed the test container and network. No voice session was involved.
+
+## Earlier offline checks — 2026-12-30
+
+- Fetched `origin/main` at `9fc5d9b51efaa84bacc555dad79936eba90c42f7`. Compared with `5d10390`, only `main.py` and the two audio modules changed in the Python runtime. Gateway health, source lookup timing and queue transition timing are new. Python packaging moved to uv. The isolated source archive passed all 45 tests with the existing Pipenv environment (Python 3.14.5, discord.py 2.7.1, 18 warnings). No production data was mounted.
+- The local branch already had two commits past the tracking ref and pending bot-move edits. The remote no longer listed the migration branch. HTTPS connections to GitHub, Discord, the Go module proxy and Docker's mirror timed out after the toolchain download. Local Go 1.27.5 and FFmpeg 9.1 came from cached Docker layers. The SDK and native dependencies were unavailable. The push of `249c083` timed out. Treat earlier Discord evidence as historical.
+- The compiled loader changes handlers and module state, retains shared audio and SQLite, and retries optional setup. It requires the application owner, uses private replies and keeps guild registration explicit via sync. It cannot import changed Python files or replace the running Go binary. Isolated tests used minimal stand-ins for SDK types and covered 13 replies, rollback and 64 concurrent reloads. Full dispatch, permission and registration tests remain open. Real moderation requires a matching explicit guild ID. No destructive operation was tested on Discord.
+- The audio reader accepts clear HLS, including live overlap, master playlists, fragmented MP4 and byte ranges. Unsupported encrypted or delta playlists and mid-list map changes fail closed. Only unknown-length LIVE radio retries a broken socket without a Range. A finite source with no safe resume point fails rather than replaying bytes. Stage admission follows Python without changing speaker permissions.
+- Linux ARM64 passed `go vet -tags voicesmoke audio*.go health*.go` and `go test -race -count=2 -tags voicesmoke audio*.go health*.go` (15 tests twice). Cross-compiled the same tests for Linux AMD64. HLS delivered 212 packets identical to continuous TS. HTTP resumed at byte 33,299 with all 401 packets identical. An interrupted MP3 stream delivered 248 packets. These checks cover no Discord or libdave calls. The marker uses the same 15 s refresh and 45 s expiry as Python. SDK readiness integration still requires a full build and a disconnect/resume test.
+
+### Local audio benchmark
+
+Two alternating cold runs per language on this ARM64 host, no CPU or memory limits, one 21-second seeded stereo PCM noise WAV at 48 kHz served over loopback HTTP. Both used the same FFmpeg 9.1 executable. Compared discord.py FFmpegOpusAudio with main's options and the Go streamAudioFrames implementation with a 20 ms consumer. CPU includes FFmpeg and process startup. RSS sampled every 50 ms, summed RSS can count shared pages twice.
+
+| Path | First read ms | Parent median RSS MiB | FFmpeg median RSS MiB | Peak summed RSS MiB | CPU seconds |
+| --- | --- | --- | --- | --- | --- |
+| Python | 167.54 / 176.76 | 53.50 / 53.30 | 27.95 / 27.95 | 81.98 / 81.77 | 0.713 / 0.657 |
+| Go | 27.74 / 30.40 | 17.71 / 17.64 | 27.39 / 27.39 | 45.69 / 45.62 | 0.612 / 0.823 |
+
+Both paths completed two 21-second runs and three 10-second runs. Go returned 1,051 audio packets per long run. Python returned 1,053 reads including OpusHead and OpusTags, verified separately. First read includes imports and is not time to audible playback. The harness excludes the rest of each bot, SQLite, DAVE, the extractor and Discord. No conclusion on full application startup, idle usage, sustained stability or CPU advantage follows from this sample.
+
+
+## Bot moves and cleanup ownership — 2026-12-13
+
+- Re-read the pinned shared audio voice-state handler, music/radio admission checks and their tests. Python follows `VoiceClient.channel` after a moderator move; Go retained its initial channel and could reject valid new-channel controls or ignore a forced disconnect while listeners remained. The shared admission slot now follows fresh self voice-state moves. A populated destination retains the same run/queue; an empty destination or forced disconnect cancels it. Control/admission checks read that current channel, while only the initial join uses the immutable destination.
+- A request admitted before the bot moves rechecks the bot channel after lookup/join, preserving the original other-channel error instead of queuing audio for an old-channel caller. Internal shutdown/worker cleanup cancels by captured run identity under one lock, independent of concurrent channel changes; old callbacks cannot cancel/move a replacement. No player reconnect loop, new permission or command response is introduced.
+- Tests simulate actual voice-state dispatch plus the fresh cache: populated/empty moves, forced disconnect with listeners, stale move after rejoin, controls/new requests after a move, pending music/radio requests, and concurrent move versus owner cleanup. The interaction test preserves one voice connection and stops through the existing queue card. These are native/race simulations; actual SDK move/DAVE continuity and audible recovery are still pending in the combined live checklist.
+- Stage review: pinned Python accepts `StageChannel` but does not manage speaker promotion. The installed DisGo `Open` sends the supplied channel ID without a type restriction; Discord separately requires an unsuppressed speaker state. No speculative promotion/permission changes are added here. Stage is still an explicit unported/unchecked contract and must not be inferred from normal-channel tests. [Discord Stage definitions](https://docs.discord.com/developers/resources/stage-instance#definitions) were checked alongside the installed SDK.
+
 ## Resumable source transport — 2026-12-13
 
 - Re-read the pinned music/shared engine and tests before changing source reads. A broken HTTP source and a Discord Voice outage are distinct: a source that supports Range now resumes at the exact byte already delivered to the same FFmpeg process. Resume requires `206` with a matching `Content-Range` and original known length; `If-Range` preserves a strong ETag/Last-Modified validator. Ignored/changed ranges fail rather than replaying a track's beginning. Normal EOF, including finite chunked bodies, never reconnects. Retries are bounded and use the existing checked HTTP client/redirect policy; close cancels/waits through the playback owner.
