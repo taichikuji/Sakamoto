@@ -80,7 +80,7 @@ func aniPages(results []aniResult, kind string, cached, rank bool) []discord.Emb
 
 func configureAniList(ctx context.Context, guild func() snowflake.ID, pager *messagePager) []listener {
 	client := newAniList(integrationHTTP, "https://graphql.anilist.co")
-	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && guild() != 0 && *id == guild() }
+	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && allowsGuild(guild(), *id) }
 	return []listener{
 		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)

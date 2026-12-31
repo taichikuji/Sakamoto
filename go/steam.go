@@ -33,22 +33,22 @@ type steamError struct {
 
 func (e *steamError) Error() string { return "Steam request failed" } // Never include a URL containing the API key.
 
-func developmentSteamKey() string {
+func steamKey() string {
+	if production {
+		return strings.TrimSpace(os.Getenv("STEAM_TOKEN"))
+	}
 	if key := strings.TrimSpace(os.Getenv("SAKAMOTO_GO_STEAM_TOKEN")); key != "" {
 		return key
 	}
 	key, err := os.ReadFile("/run/secrets/dev_steam_token")
 	if err != nil {
-		if !developmentProbes && os.IsNotExist(err) {
-			return strings.TrimSpace(os.Getenv("STEAM_TOKEN"))
-		}
 		return ""
 	}
 	return strings.TrimSpace(string(key))
 }
 func newSteam(ctx context.Context, db *sql.DB, key string) (*steamClient, error) {
 	if strings.TrimSpace(key) == "" {
-		return nil, errors.New("development Steam key is not configured")
+		return nil, errors.New("Steam key is not configured")
 	}
 	if db == nil {
 		return nil, errors.New("Steam database unavailable")
@@ -234,7 +234,7 @@ func steamCommand() discord.SlashCommandCreate {
 func configureSteam(ctx context.Context, guild func() snowflake.ID, c *steamClient) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || data.CommandName() != "steam" || data.SubCommandName == nil || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+		if !ok || data.CommandName() != "steam" || data.SubCommandName == nil || ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) {
 			return
 		}
 		go runSteam(ctx, e, data, c)

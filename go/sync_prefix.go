@@ -32,11 +32,11 @@ func mentionSync(content string, botID snowflake.ID) bool {
 func configurePrefixSync(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) []listener {
 	return []listener{
 		listen(func(e *events.MessageCreate) {
-			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() || e.Message.Author.Bot || !mentionSync(e.Message.Content, e.Client().ID()) {
+			if ctx.Err() != nil || e.GuildID == nil || !allowsGuild(guild(), *e.GuildID) || e.Message.Author.Bot || !mentionSync(e.Message.Content, e.Client().ID()) {
 				return
 			}
 			go func() {
-				if err := replyPrefixSync(ctx, e, guild(), commands(), owners); err != nil && ctx.Err() == nil {
+				if err := replyPrefixSync(ctx, e, *e.GuildID, commands(), owners); err != nil && ctx.Err() == nil {
 					slog.Warn("Could not reply to owner mention sync")
 				}
 			}()
@@ -51,10 +51,8 @@ func replyPrefixSync(ctx context.Context, e *events.MessageCreate, guild snowfla
 	if err != nil {
 		message = ":x: Could not verify the bot owner. Try again later."
 	} else if allowed {
-		message, err = syncTestGuild(work, e.Client().Rest, e.Client().ApplicationID, guild, commands)
-		if err != nil {
-			message = "Failed to sync the test guild. Try again later."
-		}
+		message, err = syncCommands(work, e.Client().Rest, e.Client().ApplicationID, guild, commands)
+
 	}
 	_, err = e.Client().Rest.CreateMessage(e.ChannelID, discord.MessageCreate{Content: message, AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))
 	return err

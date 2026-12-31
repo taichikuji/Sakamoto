@@ -225,7 +225,7 @@ func analyticsCommand() discord.SlashCommandCreate {
 func configureAnalytics(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners, store *analyticsStore) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || data.CommandName() != "analytics" || e.GuildID() == nil || *e.GuildID() != guild() {
+		if !ok || data.CommandName() != "analytics" || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) {
 			return
 		}
 		outcome := trackCommand(e)

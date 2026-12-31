@@ -218,7 +218,7 @@ func (l *loader) authorizedChange(allowed bool, action, name string) string {
 func (l *loader) handler(guild func() snowflake.ID, owners *applicationOwners) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || e.GuildID() == nil || guild() == 0 || *e.GuildID() != guild() || l.ctx.Err() != nil {
+		if !ok || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) || l.ctx.Err() != nil {
 			return
 		}
 		action := data.CommandName()

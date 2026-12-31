@@ -1,4 +1,4 @@
-//go:build !candidate
+//go:build !candidate || !voicesmoke
 
 package main
 

@@ -309,7 +309,7 @@ func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeyp
 	return []listener{
 		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
-			if !ok || data.CommandName() != "honeypot" || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+			if !ok || data.CommandName() != "honeypot" || ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) {
 				return
 			}
 			h.mu.Lock()
@@ -319,7 +319,7 @@ func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeyp
 			}
 		}),
 		listen(func(e *events.MessageCreate) {
-			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() {
+			if ctx.Err() != nil || e.GuildID == nil || !allowsGuild(guild(), *e.GuildID) {
 				return
 			}
 			channel, _ := h.settings(*e.GuildID)
@@ -346,7 +346,7 @@ func configureHoneypot(ctx context.Context, guild func() snowflake.ID, h *honeyp
 					value, err := e.Client().Rest.GetChannel(log, rest.WithCtx(work))
 					target, ok := value.(discord.GuildChannel)
 					if err != nil || !ok || target.GuildID() != *e.GuildID || (target.Type() != discord.ChannelTypeGuildText && target.Type() != discord.ChannelTypeGuildNews) {
-						slog.Warn("Honeypot log channel is unavailable in the test guild")
+						slog.Warn("Honeypot log channel is unavailable in the expected guild")
 						return
 					}
 					_, err = api.CreateMessage(log, discord.MessageCreate{Content: fmt.Sprintf("🍯 Honeypot: <@%s> (`%s`) — %s", e.Message.Author.ID, e.Message.Author.ID, outcome), AllowedMentions: &discord.AllowedMentions{Parse: []discord.AllowedMentionType{}}}, rest.WithCtx(work))

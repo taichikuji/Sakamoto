@@ -135,7 +135,7 @@ func (r *votekickRuntime) scheduleBan(api rejoinBanAPI, record *rejoinBan, delay
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.ctx.Err() != nil || !r.ready.Load() || r.guild() == 0 {
+	if r.closed || r.ctx.Err() != nil || !r.ready.Load() || !production && r.guild() == 0 {
 		return
 	}
 	if old, ok := r.banTimers[key]; ok {
@@ -177,7 +177,7 @@ func (r *votekickRuntime) options() []listener {
 	return []listener{listen(func(e *events.Ready) { r.ready.Store(false) }),
 		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
-			if !ok || data.CommandName() != "votekick" || r.ctx.Err() != nil || e.GuildID() == nil || r.guild() == 0 || *e.GuildID() != r.guild() {
+			if !ok || data.CommandName() != "votekick" || r.ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(r.guild(), *e.GuildID()) {
 				return
 			}
 			r.spawn(func(ctx context.Context) { r.start(ctx, e, data) })
@@ -334,7 +334,7 @@ func (r *votekickRuntime) expireVote(ctx context.Context, v *voiceVote, epoch ui
 	r.release(v)
 }
 func (r *votekickRuntime) component(e *events.ComponentInteractionCreate) {
-	if r.ctx.Err() != nil || e.GuildID() == nil || r.guild() == 0 || *e.GuildID() != r.guild() {
+	if r.ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(r.guild(), *e.GuildID()) {
 		return
 	}
 	parts := strings.Split(e.Data.CustomID(), ":")
@@ -348,7 +348,7 @@ func (r *votekickRuntime) component(e *events.ComponentInteractionCreate) {
 	r.mu.Lock()
 	v := r.byID[id]
 	r.mu.Unlock()
-	if v == nil {
+	if v == nil || v.guild != *e.GuildID() {
 		_ = e.CreateMessage(discord.MessageCreate{Content: "This votekick has ended.", Flags: discord.MessageFlagEphemeral})
 		return
 	}
@@ -407,7 +407,7 @@ func (r *votekickRuntime) ballot(ctx context.Context, e *events.ComponentInterac
 		v.mu.Unlock()
 		r.release(v)
 	}()
-	if ctx.Err() != nil || !r.ready.Load() || r.guild() != v.guild || cachedVoiceChannel(e.Client(), v.guild, v.target) != v.channel {
+	if ctx.Err() != nil || !r.ready.Load() || !allowsGuild(r.guild(), v.guild) || cachedVoiceChannel(e.Client(), v.guild, v.target) != v.channel {
 		return
 	}
 	// Never mix simulated cleanup intent with real Temporary Rejoin Bans.

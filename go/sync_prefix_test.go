@@ -16,6 +16,9 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
+const developmentApplication snowflake.ID = 123
+const developmentGuild snowflake.ID = 42
+
 func TestMentionSyncMatchesPythonParser(t *testing.T) {
 	input, err := os.ReadFile("testdata/sync-prefix.json")
 	if err != nil {
@@ -84,9 +87,40 @@ func TestMentionSyncPublicOwnerResponseAndDevelopmentCleanup(t *testing.T) {
 			if user == 8 && (message.Content != ":x: Only the bot owner can run this command." || syncs != 0 || globalClears != 0) {
 				t.Fatal("non-owner sync allowed")
 			}
-			if user == 7 && (syncs != 1 || globalClears != 1 || message.Content != "No commands synced guild "+developmentGuild.String()+".\n\n**Note:** Restart Discord client to see changes.") {
+			if user == 7 && (syncs != 1 || globalClears != 0 || message.Content != "No commands synced guild "+developmentGuild.String()+".\n\n**Note:** Restart Discord client to see changes.") {
 				t.Fatal("owner response differs", message.Content)
 			}
 		})
+	}
+}
+
+func TestProductionSyncWireScope(t *testing.T) {
+	production = true
+	defer func() { production = false }()
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		var payload []struct {
+			Name     string
+			Contexts []int
+		}
+		if r.Method != "PUT" || json.NewDecoder(r.Body).Decode(&payload) != nil || payload == nil {
+			t.Error("wrong request")
+		}
+		if len(paths) == 1 {
+			if len(payload) != 2 || payload[1].Name != "sync" || len(payload[1].Contexts) != 1 || payload[1].Contexts[0] != 0 {
+				t.Errorf("wrong catalogue: %v", payload)
+			}
+		} else if len(payload) != 0 {
+			t.Error("duplicated guild commands")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, "[]")
+	}))
+	defer server.Close()
+	api := rest.New(rest.NewClient("fixture", rest.WithURL(server.URL), rest.WithHTTPClient(server.Client())))
+	_, err := syncCommands(t.Context(), api, 123, 42, operationCommands())
+	if err != nil || strings.Join(paths, ",") != "/applications/123/commands,/applications/123/guilds/42/commands" {
+		t.Fatal(paths, err)
 	}
 }

@@ -138,7 +138,7 @@ func helpOverview(entries []helpEntry) []discord.Embed {
 }
 
 func configureHelp(ctx context.Context, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, pager *messagePager) []listener {
-	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && guild() != 0 && *id == guild() }
+	inGuild := func(id *snowflake.ID) bool { return ctx.Err() == nil && id != nil && allowsGuild(guild(), *id) }
 	return []listener{
 		listen(func(e *events.ApplicationCommandInteractionCreate) {
 			data, ok := e.Data.(discord.SlashCommandInteractionData)

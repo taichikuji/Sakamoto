@@ -34,7 +34,10 @@ func TestLiveLocalTrack(t *testing.T) {
 	if os.Getenv("SAKAMOTO_GO_LIVE_VOICE") != "1" {
 		t.Skip("explicit development Discord voice probe only")
 	}
-	const guild snowflake.ID = 1356701592157556987
+	guild, err := snowflake.Parse(os.Getenv("SAKAMOTO_GO_GUILD_ID"))
+	if err != nil || guild == 0 {
+		t.Fatal("set SAKAMOTO_GO_GUILD_ID to the development guild")
+	}
 	channel, err := snowflake.Parse(os.Getenv("SAKAMOTO_GO_LIVE_VOICE_CHANNEL"))
 	if err != nil || channel == 0 {
 		t.Fatal("set SAKAMOTO_GO_LIVE_VOICE_CHANNEL to a regular test voice channel")

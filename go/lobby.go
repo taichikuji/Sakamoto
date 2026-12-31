@@ -121,7 +121,7 @@ func lobbyCommand() discord.SlashCommandCreate {
 func configureLobbySettings(ctx context.Context, guild func() snowflake.ID, store *lobbyStore) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || data.CommandName() != "lobby" || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+		if !ok || data.CommandName() != "lobby" || ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) {
 			return
 		}
 		go runLobbySettings(ctx, e, data, store)

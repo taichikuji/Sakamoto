@@ -18,7 +18,7 @@ func infoCommand() discord.SlashCommandCreate {
 
 func reply(event *events.ApplicationCommandInteractionCreate, guildID snowflake.ID, startedAt time.Time) error {
 	data, ok := event.Data.(discord.SlashCommandInteractionData)
-	if id := event.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok {
+	if id := event.GuildID(); id == nil || !allowsGuild(guildID, *id) || !ok {
 		return nil
 	}
 	switch data.CommandName() {

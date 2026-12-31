@@ -1,0 +1,21 @@
+name: sakamoto-go
+services:
+  discord:
+    build:
+      context: .
+      target: candidate
+    command: ["--production"]
+    init: true
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    stop_grace_period: 20s
+    environment:
+      TOKEN: ${TOKEN:?Set the application token}
+      STEAM_TOKEN: ${STEAM_TOKEN:-}
+    volumes:
+      - type: bind
+        source: ${SAKAMOTO_DATA_DIR:?Use an absolute path to the separate writable SQLite copy}
+        target: /app/data
+        bind:
+          create_host_path: false

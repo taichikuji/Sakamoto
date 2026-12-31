@@ -1,5 +1,22 @@
 # Migration notes
 
+## Multi-server runtime — 2026-12-31
+
+Rechecked origin/main at 9061eb8. The full candidate accepts --production with TOKEN and optional STEAM_TOKEN. The default, --development and --token-file modes stay guild-only. Removed app-specific checks and the legacy development global wipe. A separate Compose file uses a required writable snapshot directory. No production service was started. The previous development registration restriction is superseded by this explicit mode split.
+
+The offline Python export used discord.py 2.7.1, empty SQLite and dummy keys. TestProductionCatalogueMatchesPython compares 19 command payloads and 33 detail embeds. It normalizes omitted default fields, empty option lists, permission representations and the deprecated DM field when contexts are explicit. The test caught the expected serialization differences before normalization. Local REST verified global startup scope and the owner sync's zero local commands. No live global write occurred.
+
+ARM64 tests, vet and race passed for text and full native candidate. Native voicesmoke,daveprobe tests and vet passed. Added per-guild session ownership, guild-leave cleanup, vote and pagination scope checks, lobby reservations by guild and member, and protection against treating unavailable guilds as empty. Isolated moderation tests use fixtures. A read-only development check counted zero Stage channels, three regular voice channels and no configured development Steam key. See MIGRATION.md for live procedures. Do not remove the Python fallback yet.
+
+## Human Discord acceptance, 2026-12-31
+
+The maintainer and Mimitchi reported these results on Yui with the ARM64 candidate at checkpoint 4980edf, Go 1.27.5. This is participant evidence, separate from CI, simulated transports and the earlier unattended timeout.
+
+- Startup, 18 slash commands, /info and /play worked. Audible DAVE protocol 1 via golibdave, 11,500 frames at 3:50 of a 3:52 track (50 fps), no reported errors.
+- Queue, automatic advances (774 and 820 ms), skip (460 ms), pause/resume, shuffle and stop/disconnect passed. Both radio balloon and search worked with autocomplete and audible playback.
+- After eight seconds disconnected from Docker networking, radio resumed in 8.1 s and a finite track in 8.06 s. Participants confirmed audible automatic recovery without a command or rejoin. They reported “Voice frame sending resumed”, active_players=1 and dave_ready=true.
+- Retain these results unless a related regression warrants retesting. They do not establish Stage behavior, long sessions, independent failures of source and voice, Steam, moderation or simultaneous playback across guilds.
+
 ## Candidate rehearsal — 2026-12-31
 
 A clean ARM64 clone at fbe2e67 built the candidate from go/ alone. It links libdave and ships FFmpeg 9.1 and standalone yt-dlp 2026.12.06. The image has no system Python. The [extractor CI](https://github.com/taichikuji/Sakamoto/actions/runs/52927554534) passed on both architectures. The [HLS CI](https://github.com/taichikuji/Sakamoto/actions/runs/52927984477) passed native AMD64 and ARM64 tests, vet, race and all three image builds.

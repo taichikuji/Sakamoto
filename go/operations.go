@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -51,43 +52,24 @@ func (o *applicationOwners) allowed(ctx context.Context, api applicationAPI, use
 }
 
 func operationCommands() []discord.SlashCommandCreate {
+	description := "Sync application commands to the test guild (Bot Owner Only)."
+	if production {
+		description = "Sync application commands globally and to current guild (Bot Owner Only)."
+	}
 	return []discord.SlashCommandCreate{
 		{Name: "shutdown", Description: "Shuts down the bot gracefully."},
-		{Name: "sync", Description: "Sync application commands to the test guild (Bot Owner Only)."},
+		{Name: "sync", Description: description},
 	}
 }
 
 type guildCommandAPI interface {
-	GetGlobalCommands(snowflake.ID, bool, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 	SetGlobalCommands(snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 	SetGuildCommands(snowflake.ID, snowflake.ID, []discord.ApplicationCommandCreate, ...rest.RequestOpt) ([]discord.ApplicationCommand, error)
 }
 
-// Only this confirmed development app/guild may remove inherited globals.
-// This is migration cleanup, not a production command registration policy.
-const (
-	developmentApplication snowflake.ID = 724297357675462758
-	developmentGuild       snowflake.ID = 1356701592157556987
-)
-
-func replaceTestGuildCommands(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) ([]discord.ApplicationCommand, error) {
-	if application == 0 || guild == 0 {
-		return nil, fmt.Errorf("test application and guild are required")
-	}
-	if application == developmentApplication && guild == developmentGuild {
-		legacy, err := api.GetGlobalCommands(application, false, rest.WithCtx(ctx))
-		if err != nil {
-			return nil, fmt.Errorf("inspect legacy development commands: %w", err)
-		}
-		if len(legacy) != 0 {
-			remaining, err := api.SetGlobalCommands(application, []discord.ApplicationCommandCreate{}, rest.WithCtx(ctx))
-			if err != nil {
-				return nil, fmt.Errorf("remove legacy development commands: %w", err)
-			}
-			if len(remaining) != 0 {
-				return nil, fmt.Errorf("legacy development global commands remain")
-			}
-		}
+func registerCommands(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) ([]discord.ApplicationCommand, error) {
+	if application == 0 || !production && guild == 0 || production && (guild != 0 || len(commands) == 0) {
+		return nil, fmt.Errorf("invalid command scope")
 	}
 	creates := make([]discord.ApplicationCommandCreate, len(commands))
 	for i, command := range commands {
@@ -95,24 +77,45 @@ func replaceTestGuildCommands(ctx context.Context, api guildCommandAPI, applicat
 		command.Contexts = []discord.InteractionContextType{discord.InteractionContextTypeGuild}
 		creates[i] = command
 	}
+	if production {
+		return api.SetGlobalCommands(application, creates, rest.WithCtx(ctx))
+	}
 	return api.SetGuildCommands(application, guild, creates, rest.WithCtx(ctx))
 }
-func syncTestGuild(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) (string, error) {
-	synced, err := replaceTestGuildCommands(ctx, api, application, guild, commands)
-	if err != nil {
-		return "", err
+
+func syncCommands(ctx context.Context, api guildCommandAPI, application, guild snowflake.ID, commands []discord.SlashCommandCreate) (string, error) {
+	if guild == 0 || application == 0 {
+		return "", fmt.Errorf("missing application or guild")
 	}
-	message := fmt.Sprintf("Synced %d commands guild %s.", len(synced), guild)
-	if len(synced) == 0 {
-		message = fmt.Sprintf("No commands synced guild %s.", guild)
+	describe := func(scope string, n int, err error) string {
+		if err != nil {
+			return "Failed sync " + scope + ". Try again later."
+		}
+		if n == 0 {
+			return "No commands synced " + scope + "."
+		}
+		return fmt.Sprintf("Synced %d commands %s.", n, scope)
 	}
-	return message + "\n\n**Note:** Restart Discord client to see changes.", nil
+	var message string
+	var globalErr error
+	var synced []discord.ApplicationCommand
+	var err error
+	if production {
+		globals, globalErrResult := registerCommands(ctx, api, application, 0, commands)
+		globalErr = globalErrResult
+		message = describe("globally", len(globals), globalErr) + "\n"
+		// Python has no guild-specific commands. Do not duplicate global commands.
+		synced, err = api.SetGuildCommands(application, guild, []discord.ApplicationCommandCreate{}, rest.WithCtx(ctx))
+	} else {
+		synced, err = registerCommands(ctx, api, application, guild, commands)
+	}
+	return message + describe("guild "+guild.String(), len(synced), err) + "\n\n**Note:** Restart Discord client to see changes.", errors.Join(globalErr, err)
 }
 
 func configureOperations(action string, ctx context.Context, shutdown context.CancelFunc, guild func() snowflake.ID, commands func() []discord.SlashCommandCreate, owners *applicationOwners) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || data.CommandName() != action || ctx.Err() != nil || e.GuildID() == nil || *e.GuildID() != guild() {
+		if !ok || data.CommandName() != action || ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) {
 			return
 		}
 		go func() {
@@ -129,12 +132,10 @@ func configureOperations(action string, ctx context.Context, shutdown context.Ca
 				message = ":x: Could not verify the bot owner. Try again later."
 			} else if allowed {
 				if data.CommandName() == "sync" {
-					message, err = syncTestGuild(work, e.Client().Rest, e.ApplicationID(), guild(), commands())
-					if err != nil {
-						message = "Failed to sync the test guild. Try again later."
-					}
+					message, err = syncCommands(work, e.Client().Rest, e.ApplicationID(), *e.GuildID(), commands())
+
 				} else {
-					name := "Sakamoto-Go"
+					name := "Sakamoto"
 					if user, ok := e.Client().Caches.SelfUser(); ok {
 						name = user.Username
 					}

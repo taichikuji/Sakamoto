@@ -74,7 +74,7 @@ func (s *rejoinBans) apply(ctx context.Context, api rejoinBanAPI, guild, channel
 	}
 	audio, ok := value.(discord.GuildAudioChannel)
 	if !ok || audio.GuildID() != guild || guild == 0 {
-		return nil, errors.New("rejoin ban channel is not in the test guild")
+		return nil, errors.New("rejoin ban channel is not in the expected guild")
 	}
 	overwrite, _ := audio.PermissionOverwrites().Member(member)
 	previous := memberConnect(overwrite)
@@ -110,8 +110,8 @@ func (s *rejoinBans) expire(ctx context.Context, api rejoinBanAPI, guild snowfla
 		}
 	} else {
 		channel, ok := value.(discord.GuildAudioChannel)
-		if !ok || guild == 0 || channel.GuildID() != guild {
-			return errors.New("cleanup channel is not in the test guild")
+		if !ok || !allowsGuild(guild, channel.GuildID()) {
+			return errors.New("cleanup channel is not in the expected guild")
 		}
 		overwrite, _ := channel.PermissionOverwrites().Member(record.member)
 		current := memberConnect(overwrite)

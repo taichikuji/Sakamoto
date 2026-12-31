@@ -52,7 +52,7 @@ func redirectChunks(text string) []string {
 func configureRedirect(ctx context.Context, guild func() snowflake.ID) []listener {
 	return []listener{
 		listen(func(e *events.MessageCreate) {
-			if ctx.Err() != nil || e.GuildID == nil || *e.GuildID != guild() || e.Message.Author.Bot {
+			if ctx.Err() != nil || e.GuildID == nil || !allowsGuild(guild(), *e.GuildID) || e.Message.Author.Bot {
 				return
 			}
 			messages := redirectChunks(e.Message.Content)

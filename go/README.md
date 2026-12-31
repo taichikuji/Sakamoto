@@ -4,20 +4,21 @@ The Go bot builds entirely from this directory. The native image includes
 FFmpeg, libdave and the standalone yt-dlp executable. There is no system
 Python or Python bot dependency. yt-dlp bundles its own interpreter.
 
-## Candidate
+## Runtime modes
 
-From the repository root, use a separate development `.env` with `TOKEN` and run
+Build the full bot from the repository root with `docker build --target candidate -t sakamoto-go go`. This image has no diagnostic commands.
+
+**Development is the default.** Use a separate development application. With Docker Compose, put its TOKEN in the repository development .env and run
 
 ```sh
-SAKAMOTO_GO_DOCKER_TARGET=candidate SAKAMOTO_GO_GUILD_ID=1356701592157556987 bash go/init-docker.sh
+SAKAMOTO_GO_DOCKER_TARGET=candidate bash go/init-docker.sh
 ```
 
-This image omits all three diagnostic commands. It checks the development
-application and server IDs before registration. With direct Docker runs,
-the candidate accepts `TOKEN` and optional `STEAM_TOKEN`. The launcher uses
-Compose secrets as described below. Keep moderation disabled unless testing
-with disposable channels and explicit permission. Use `/info` to test the
-candidate. Use the other build targets for the diagnostics described below.
+The launcher uses a secret file. Direct runs with `--development` or no arguments accept SAKAMOTO_GO_TOKEN or TOKEN. Only the selected guild receives commands. Set SAKAMOTO_GO_GUILD_ID if the bot belongs to multiple guilds. No development path inspects, removes or creates globals. The optional key is SAKAMOTO_GO_STEAM_TOKEN. Destructive moderation is disabled unless SAKAMOTO_GO_MODERATION_GUILD_ID equals the selected guild.
+
+**Production requires explicit activation and separate deployment approval.** The full binary accepts `--production` with TOKEN and optional STEAM_TOKEN. Development overrides are rejected. No application or guild IDs are needed. The bot registers global commands restricted to server contexts on startup. Owner /sync and mention sync refresh globals and replace the invoking guild's local catalogue with an empty list, matching the Python tree with no guild-specific commands. Server permissions and saved settings govern moderation. Enable Message Content for redirects and mention sync.
+
+For a future approved cutover, stop the old writer and follow the snapshot procedure below. Prepare a private environment file containing TOKEN, optional STEAM_TOKEN and SAKAMOTO_DATA_DIR pointing to the absolute directory holding the writable copy named sakamoto-go.sqlite. Ensure UID 65534 can access that directory and write the file. Validate with `docker compose --env-file /path/to/private.env -f go/compose.production.yml config --quiet`. Only after approval, use the same prefix with `up -d --build`. Check Docker health and /info. Stop with the same prefix and `down` before rollback. Never point either mode at a live Python volume.
 
 ## SQLite copy and rollback
 
@@ -80,17 +81,14 @@ voice disconnections and temporary permission changes. Pending rejoin bans
 are only processed with that setting enabled.
 If the bot is only in one server, that server is detected automatically.
 If it is in several, set `SAKAMOTO_GO_GUILD_ID` in your environment to select
-one. The bot never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
+one. Development never registers global commands. An explicit `SAKAMOTO_GO_TOKEN`
 overrides the file. Don't include your token in logs or chat.
 
 Development SQLite state lives in `data/sakamoto-go.sqlite` inside the separate
 Compose `development_data` volume. Stopping/removing test containers preserves
 it. Python's database is not mounted. Owner `/analytics` reports only aggregate
 command outcomes with 90-day UTC retention, and `/sync` registers commands only
-in this test guild. Startup, slash sync and mention sync also inspect/remove
-legacy globals for the confirmed development app `724297357675462758` paired
-with test guild `1356701592157556987`. They never register globals or clear
-another application's catalogue. Test coverage is tracked in `MIGRATION.md`.
+in this test guild. Test coverage is tracked in `MIGRATION.md`.
 
 Steam is optional. For development, explicitly export `SAKAMOTO_GO_STEAM_TOKEN`
 in the launcher's environment; the optional Compose file passes it as a secret,
@@ -99,10 +97,10 @@ from Python's `.env`. Without a development key (or if its SQLite setup fails),
 Steam stays disabled and core commands still start. Links use only the separate
 development database. Never paste the key into chat or logs.
 
-Wait for `Sakamoto-Go is ready`, then run `/sakamoto-go` in the test server.
+Wait for `Sakamoto is ready`, then run `/sakamoto-go` in the test server.
 Expect the private reply `Sakamoto-Go is online.` and the container log
 `Replied to Sakamoto-Go test command`. Stop with Ctrl-C: expect
-`Sakamoto-Go stopped` and no remaining migration container. Repeat the launch
+`Sakamoto stopped` and no remaining migration container. Repeat the launch
 to check reconnection. These real checks, on ARM64, are required
 for acceptance; compilation and stand-in tests do not complete the milestone.
 
@@ -113,8 +111,7 @@ development reply passed on ARM64; final restored UI confirmation is pending.
 See [migration notes](../MIGRATION-NOTES.md).
 Never run two instances with the same development token. Startup replaces this
 development app's selected-guild catalogue in one request, removing stale
-registrations from previous experiments. The guarded cleanup above prevents
-inherited development globals from leaving duplicate commands in the picker.
+registrations from previous experiments.
 
 ## Local voice gate
 
@@ -166,8 +163,8 @@ CGO_ENABLED=1 go test -race -tags voicesmoke,daveprobe \
   -run '^TestLiveLocalTrack$' -v -timeout 7m
 ```
 
-Stop the other development instance first. The probe is restricted to guild
-`1356701592157556987`; it registers no commands or changes to application data.
+Stop the other development instance first. The probe is restricted to the guild specified in
+`SAKAMOTO_GO_GUILD_ID`; it registers no commands or changes to application data.
 It waits for a human listener, sends 120 seconds of the mounted music using real
 DAVE, then cancels and checks connection removal. Interrupt only its test
 container network after 70 seconds, restore it at the same IP, and record both
@@ -181,11 +178,11 @@ resolves real provider metadata with pinned yt-dlp, copies only
 confirmed YouTube 251/Opus and transcodes other audio with FFmpeg. These commands
 include the original queue, skip, four queue-card controls, URL playlists and
 partial availability. Stage admission, HLS playlists and interrupted radio recovery are
-implemented. Stage speaker state and actual Discord playback remain unverified.
+implemented. Stage speaker state remains unverified.
 Clear HLS includes delta updates, gaps, discontinuities and map changes. Whole-segment AES-128 supports playlist-provided identity keys and segments up to 16 MiB. SAMPLE-AES and DRM are unsupported. The default text target
 has no extractor or native audio dependency. The native candidate registers
 the original `/radio search` and `/radio balloon`, including autocomplete, and
-shares music's queue, controls and `/stop`; real Discord acceptance is pending.
+shares music's queue, controls and `/stop`; human playback and recovery passed on 2026-12-31.
 Startup removes stale experiment commands from this development app in the
 selected guild.
 

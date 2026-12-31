@@ -28,11 +28,11 @@ type lobbyRuntime struct {
 	ops          sync.Mutex
 	ready        atomic.Uint64
 	reconciled   uint64
-	reservations map[snowflake.ID]snowflake.ID
+	reservations map[[2]snowflake.ID]snowflake.ID
 }
 
 func newLobbyRuntime(ctx context.Context, guild func() snowflake.ID, store *lobbyStore) *lobbyRuntime {
-	return &lobbyRuntime{ctx: ctx, guild: guild, store: store, reservations: make(map[snowflake.ID]snowflake.ID)}
+	return &lobbyRuntime{ctx: ctx, guild: guild, store: store, reservations: make(map[[2]snowflake.ID]snowflake.ID)}
 }
 func (r *lobbyRuntime) spawn(job func(context.Context)) bool {
 	r.mu.Lock()
@@ -81,7 +81,7 @@ func (r *lobbyRuntime) close() {
 func (r *lobbyRuntime) options() []listener {
 	return []listener{
 		listen(func(e *events.GuildVoiceStateUpdate) {
-			if r.ready.Load() == 0 || e.VoiceState.GuildID != r.guild() || r.guild() == 0 {
+			if r.ready.Load() == 0 || !allowsGuild(r.guild(), e.VoiceState.GuildID) {
 				return
 			}
 			before, after := voiceChannelID(e.OldVoiceState), voiceChannelID(e.VoiceState)
@@ -89,7 +89,7 @@ func (r *lobbyRuntime) options() []listener {
 				return
 			}
 			r.spawn(func(ctx context.Context) {
-				if err := r.voiceUpdate(ctx, e.Client(), e.Member, before, after); err != nil && r.ctx.Err() == nil {
+				if err := r.voiceUpdate(ctx, e.Client(), e.VoiceState.GuildID, e.Member, before, after); err != nil && r.ctx.Err() == nil {
 					slog.Warn("Temporary Lobby update failed", "error", err)
 				}
 			})
@@ -121,7 +121,7 @@ func lobbyEmpty(client *bot.Client, guild, channel snowflake.ID) bool {
 }
 
 func (r *lobbyRuntime) reconcile(client *bot.Client) {
-	if r.ready.Load() == 0 || r.guild() == 0 {
+	if r.ready.Load() == 0 || !production && r.guild() == 0 {
 		return
 	}
 	r.spawn(func(ctx context.Context) {
@@ -144,7 +144,7 @@ func (r *lobbyRuntime) reconcile(client *bot.Client) {
 		}
 		if ctx.Err() == nil {
 			r.reconciled = generation
-			slog.Info("Temporary Lobby cache reconciliation finished", "test_guild_id", r.guild(), "generation", generation)
+			slog.Info("Temporary Lobby cache reconciliation finished", "generation", generation)
 		}
 	})
 }
@@ -160,15 +160,21 @@ func (r *lobbyRuntime) cleanup(ctx context.Context, client *bot.Client, id snowf
 		return err
 	}
 	channel, ok := value.(discord.GuildAudioChannel)
-	if !ok || channel.GuildID() != r.guild() {
-		return errors.New("tracked lobby is not an audio channel in the test guild")
+	if !ok || !allowsGuild(r.guild(), channel.GuildID()) {
+		return errors.New("tracked lobby is not an audio channel in the expected guild")
 	}
-	if !lobbyEmpty(client, r.guild(), id) {
+	if control := r.store.control(id); control != nil && control.guild != channel.GuildID() {
+		return errors.New("tracked lobby guild changed")
+	}
+	if _, cached := client.Caches.Guild(channel.GuildID()); production && !cached {
+		return errors.New("lobby guild is unavailable")
+	}
+	if !lobbyEmpty(client, channel.GuildID(), id) {
 		return nil
 	}
 	return deleteTemporaryLobby(ctx, client.Rest, r.store, id)
 }
-func (r *lobbyRuntime) voiceUpdate(ctx context.Context, client *bot.Client, member discord.Member, before, after snowflake.ID) error {
+func (r *lobbyRuntime) voiceUpdate(ctx context.Context, client *bot.Client, guild snowflake.ID, member discord.Member, before, after snowflake.ID) error {
 	r.ops.Lock()
 	defer r.ops.Unlock()
 	if ctx.Err() != nil {
@@ -178,19 +184,19 @@ func (r *lobbyRuntime) voiceUpdate(ctx context.Context, client *bot.Client, memb
 	if before != 0 && r.store.tracked(before) {
 		cleanupErr = r.cleanup(ctx, client, before)
 	}
-	guild := r.guild()
+	key := [2]snowflake.ID{guild, member.User.ID}
 	generator := r.store.generator(guild)
 	if after != generator || after == 0 {
-		if pending := r.reservations[member.User.ID]; pending != 0 && pending != before {
+		if pending := r.reservations[key]; pending != 0 && pending != before {
 			cleanupErr = errors.Join(cleanupErr, r.cleanup(ctx, client, pending))
 		}
-		delete(r.reservations, member.User.ID)
+		delete(r.reservations, key)
 		return cleanupErr
 	}
 	if member.User.ID == 0 || member.User.Bot || cachedVoiceChannel(client, guild, member.User.ID) != generator {
 		return cleanupErr
 	}
-	if room := r.reservations[member.User.ID]; room != 0 && r.store.tracked(room) {
+	if room := r.reservations[key]; room != 0 && r.store.tracked(room) {
 		return cleanupErr
 	}
 	value, err := client.Rest.GetChannel(generator, rest.WithCtx(ctx))
@@ -199,7 +205,7 @@ func (r *lobbyRuntime) voiceUpdate(ctx context.Context, client *bot.Client, memb
 	}
 	channel, ok := value.(discord.GuildAudioChannel)
 	if !ok || channel.GuildID() != guild {
-		return errors.New("generator is not in the test guild")
+		return errors.New("generator is not in the expected guild")
 	}
 	id, err := createTemporaryLobby(ctx, client.Rest, r.store, member, channel, func() bool {
 		return r.store.generator(guild) == generator && cachedVoiceChannel(client, guild, member.User.ID) == generator
@@ -208,7 +214,7 @@ func (r *lobbyRuntime) voiceUpdate(ctx context.Context, client *bot.Client, memb
 		return err
 	})
 	if id != 0 {
-		r.reservations[member.User.ID] = id
+		r.reservations[key] = id
 	}
 	return errors.Join(cleanupErr, err)
 }
@@ -232,7 +238,7 @@ func (r *lobbyRuntime) owned(id, guild, user snowflake.ID) (*lobbyControls, stri
 	return v, ""
 }
 func (r *lobbyRuntime) component(e *events.ComponentInteractionCreate) {
-	if r.ctx.Err() != nil || e.GuildID() == nil || r.guild() == 0 || *e.GuildID() != r.guild() {
+	if r.ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(r.guild(), *e.GuildID()) {
 		return
 	}
 	id, action, ok := lobbyControlID(e.Data.CustomID())
@@ -268,7 +274,7 @@ func (r *lobbyRuntime) component(e *events.ComponentInteractionCreate) {
 	})
 }
 func (r *lobbyRuntime) rename(e *events.ModalSubmitInteractionCreate) {
-	if r.ctx.Err() != nil || e.GuildID() == nil || r.guild() == 0 || *e.GuildID() != r.guild() {
+	if r.ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(r.guild(), *e.GuildID()) {
 		return
 	}
 	id, action, ok := lobbyControlID(e.Data.CustomID)

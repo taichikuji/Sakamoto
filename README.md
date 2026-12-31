@@ -2,7 +2,7 @@
 
 This branch contains the [Go candidate](go/README.md) and its [verification record](MIGRATION.md).
 Build from `go/` with `docker build --target candidate -t sakamoto-go go` from the repository root.
-It runs in the selected development server. Keep the existing Python installation and data for rollback.
+Development is guild-isolated by default. The [explicit production mode](go/README.md#runtime-modes) supports multiple servers. Keep the existing Python installation and data for rollback.
 The instructions below describe the retained Python version.
 
 Sakamoto is a self-hosted Python Discord bot inspired by the *Nichijou* character. Designed for small-to-medium communities, it combines music playback, Radio Garden stations, temporary voice lobbies, moderation, and social-link redirects.

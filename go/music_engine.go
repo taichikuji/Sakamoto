@@ -18,7 +18,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
-// The selected development guild shares one admission slot with the local
+// Each guild shares one admission slot with the optional local
 // voice probe. A run owns its connection until its queue and requests finish.
 type musicPlayback struct {
 	ctx     context.Context

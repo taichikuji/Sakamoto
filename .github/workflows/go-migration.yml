@@ -16,6 +16,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+      - run: TOKEN=fixture SAKAMOTO_DATA_DIR=/tmp docker compose -f go/compose.production.yml config --quiet
       - run: docker build --target build -t sakamoto-tests go
       - run: |
           docker run --rm --network none sakamoto-tests sh -ec '
@@ -26,7 +27,7 @@ jobs:
             CGO_ENABLED=1 go test -tags voicesmoke,daveprobe ./...
             CGO_ENABLED=1 go vet -tags voicesmoke,daveprobe ./...
             CGO_ENABLED=1 go test -race -tags voicesmoke,daveprobe ./...
-            CGO_ENABLED=1 go test -tags voicesmoke,daveprobe,candidate ./...
+            CGO_ENABLED=1 go test -race -tags voicesmoke,daveprobe,candidate ./...
           '
       - run: docker build --target voice -t sakamoto-voice go
       - run: docker build --target candidate -t sakamoto-candidate go

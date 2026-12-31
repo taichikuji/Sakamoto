@@ -14,14 +14,14 @@ import (
 )
 
 type pageView struct {
-	mu      sync.Mutex
-	owner   snowflake.ID
-	pages   []discord.Embed
-	index   int
-	expired bool
-	timer   *time.Timer
-	denied  string
-	arrows  bool
+	mu           sync.Mutex
+	guild, owner snowflake.ID
+	pages        []discord.Embed
+	index        int
+	expired      bool
+	timer        *time.Timer
+	denied       string
+	arrows       bool
 }
 
 func (v *pageView) ownerError() string {
@@ -79,7 +79,7 @@ func (p *messagePager) show(ctx context.Context, e *events.ApplicationCommandInt
 		prefix = "anilist"
 	}
 	key := prefix + ":" + e.ID().String()
-	view := &pageView{owner: e.User().ID, pages: pages, denied: denied, arrows: denied != ""}
+	view := &pageView{guild: *e.GuildID(), owner: e.User().ID, pages: pages, denied: denied, arrows: denied != ""}
 	message.Components = view.components(key)
 	p.mu.Lock()
 	if p.closed || ctx.Err() != nil {
@@ -120,7 +120,7 @@ func (p *messagePager) show(ctx context.Context, e *events.ApplicationCommandInt
 }
 func (p *messagePager) listener() bot.ConfigOpt {
 	return bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) {
-		if p.ctx.Err() != nil || e.GuildID() == nil || p.guild() == 0 || *e.GuildID() != p.guild() {
+		if p.ctx.Err() != nil || e.GuildID() == nil || !allowsGuild(p.guild(), *e.GuildID()) {
 			return
 		}
 		parts := strings.Split(e.Data.CustomID(), ":")
@@ -131,7 +131,7 @@ func (p *messagePager) listener() bot.ConfigOpt {
 		p.mu.Lock()
 		view := p.views[key]
 		p.mu.Unlock()
-		if view == nil {
+		if view == nil || view.guild != *e.GuildID() {
 			if parts[0] == "help" {
 				_ = e.CreateMessage(discord.MessageCreate{Content: "Run `/help` to open new pages.", Flags: discord.MessageFlagEphemeral})
 			}

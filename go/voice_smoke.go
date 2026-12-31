@@ -148,10 +148,9 @@ func (s *observedDAVE) Encrypt(ssrc uint32, frame, encrypted []byte) (int, error
 //go:embed test-tone.opusframes
 var testTone []byte
 
-func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loader) ([]bot.ConfigOpt, func()) {
-	var session voiceTestSession
+func configureVoice(ctx context.Context, selectedGuild func() snowflake.ID, l *loader) ([]bot.ConfigOpt, func()) {
 	sources := newMusicSources(ctx, "yt-dlp")
-	music := newMusicPlayback(ctx, &session, sources)
+	players := &guildPlayers{ctx: ctx, sources: sources, players: make(map[snowflake.ID]*musicPlayback)}
 	l.add("audio.music", musicCommands(), func(lifetime context.Context, x *extension) error {
 		// Existing playback and requests belong to the shared engine. A new
 		// generation owns its own cache and command entry points.
@@ -159,19 +158,21 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loade
 		x.close = func() { sources.disableCache(lifetime) }
 		x.listeners = []listener{
 			listen(func(e *events.ApplicationCommandInteractionCreate) {
-				guild := testGuild()
+				guild := selectedGuild()
 				data, ok := e.Data.(discord.SlashCommandInteractionData)
-				if id := e.GuildID(); !ok || guild == 0 || id == nil || *id != guild || lifetime.Err() != nil {
+				if id := e.GuildID(); !ok || id == nil || !allowsGuild(guild, *id) || lifetime.Err() != nil {
 					return
 				}
 				switch data.CommandName() {
 				case "play", "stop", "queue", "skip":
-					handleMusic(ctx, e, guild, data, music)
+					if music := players.get(*e.GuildID(), true); music != nil {
+						handleMusic(ctx, e, *e.GuildID(), data, music)
+					}
 				}
 			}),
 			listen(func(e *events.AutocompleteInteractionCreate) {
-				guild := testGuild()
-				if id := e.GuildID(); guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && e.Data.CommandName == "play" {
+				guild := selectedGuild()
+				if id := e.GuildID(); id != nil && allowsGuild(guild, *id) && lifetime.Err() == nil && e.Data.CommandName == "play" {
 					sources.autocomplete(e, integrationHTTP, musicSuggestURL)
 				}
 			}),
@@ -181,16 +182,20 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loade
 	l.add("audio.radio", []discord.SlashCommandCreate{radioCommand()}, func(lifetime context.Context, x *extension) error {
 		x.listeners = []listener{
 			listen(func(e *events.ApplicationCommandInteractionCreate) {
-				guild := testGuild()
+				guild := selectedGuild()
 				data, ok := e.Data.(discord.SlashCommandInteractionData)
-				if id := e.GuildID(); ok && guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && data.CommandName() == "radio" {
-					handleRadio(ctx, e, guild, data, music)
+				if id := e.GuildID(); ok && id != nil && allowsGuild(guild, *id) && lifetime.Err() == nil && data.CommandName() == "radio" {
+					if music := players.get(*id, true); music != nil {
+						handleRadio(ctx, e, *id, data, music)
+					}
 				}
 			}),
 			listen(func(e *events.AutocompleteInteractionCreate) {
-				guild := testGuild()
-				if id := e.GuildID(); guild != 0 && id != nil && *id == guild && lifetime.Err() == nil && e.Data.CommandName == "radio" && e.Data.SubCommandName != nil && *e.Data.SubCommandName == "search" {
-					music.radioAutocomplete(e)
+				guild := selectedGuild()
+				if id := e.GuildID(); id != nil && allowsGuild(guild, *id) && lifetime.Err() == nil && e.Data.CommandName == "radio" && e.Data.SubCommandName != nil && *e.Data.SubCommandName == "search" {
+					if music := players.get(*id, true); music != nil {
+						music.radioAutocomplete(e)
+					}
 				}
 			}),
 		}
@@ -198,11 +203,16 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loade
 	})
 	if developmentProbes {
 		probe := func(e *events.ApplicationCommandInteractionCreate) {
-			guildID := testGuild()
+			guildID := selectedGuild()
 			data, ok := e.Data.(discord.SlashCommandInteractionData)
 			if id := e.GuildID(); guildID == 0 || id == nil || *id != guildID || !ok || ctx.Err() != nil {
 				return
 			}
+			music := players.get(guildID, true)
+			if music == nil {
+				return
+			}
+			session := music.slot
 			switch data.CommandName() {
 			case voiceStopCommandName:
 				state, ok := e.Client().Caches.VoiceState(guildID, e.User().ID)
@@ -298,16 +308,24 @@ func configureVoice(ctx context.Context, testGuild func() snowflake.ID, l *loade
 			})),
 		),
 		bot.WithEventListenerFunc(func(e *events.ComponentInteractionCreate) {
-			guild := testGuild()
-			if id := e.GuildID(); guild == 0 || id == nil || *id != guild || ctx.Err() != nil || !strings.HasPrefix(e.Data.CustomID(), "music:") {
+			guild := selectedGuild()
+			if id := e.GuildID(); id == nil || !allowsGuild(guild, *id) || ctx.Err() != nil || !strings.HasPrefix(e.Data.CustomID(), "music:") {
 				return
 			}
-			music.work(func() { music.component(e, guild) })
+			if music := players.get(*e.GuildID(), false); music != nil {
+				music.work(func() { music.component(e, *e.GuildID()) })
+			}
 		}),
 		bot.WithEventListenerFunc(func(e *events.GuildVoiceStateUpdate) {
-			handleMusicVoiceState(ctx, e, testGuild(), &session)
+			guild := e.VoiceState.GuildID
+			if allowsGuild(selectedGuild(), guild) {
+				if music := players.get(guild, false); music != nil {
+					handleMusicVoiceState(ctx, e, guild, music.slot)
+				}
+			}
 		}),
-	}, func() { music.close(); sources.close(); session.wait() }
+		bot.WithEventListenerFunc(func(e *events.GuildLeave) { players.leave(e.GuildID) }),
+	}, players.close
 }
 
 func voiceReply(ctx context.Context, e *events.ApplicationCommandInteractionCreate, content string) {

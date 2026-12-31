@@ -82,7 +82,7 @@ func TestLobbyRuntimeCoalescesJoinsAndDeletesOnlyEmptyRoom(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {
-			if err := r.voiceUpdate(t.Context(), client, member, 0, 11); err != nil {
+			if err := r.voiceUpdate(t.Context(), client, 42, member, 0, 11); err != nil {
 				t.Error(err)
 			}
 		})
@@ -93,20 +93,20 @@ func TestLobbyRuntimeCoalescesJoinsAndDeletesOnlyEmptyRoom(t *testing.T) {
 	}
 	room := snowflake.ID(20)
 	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 7, ChannelID: &room})
-	if err := r.voiceUpdate(t.Context(), client, member, 11, 20); err != nil {
+	if err := r.voiceUpdate(t.Context(), client, 42, member, 11, 20); err != nil {
 		t.Fatal(err)
 	}
 	// An old empty-room callback cannot remove a room now occupied by someone else.
 	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 7})
 	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 8, ChannelID: &room})
-	if err := r.voiceUpdate(t.Context(), client, member, 20, 0); err != nil {
+	if err := r.voiceUpdate(t.Context(), client, 42, member, 20, 0); err != nil {
 		t.Fatal(err)
 	}
 	if deleted != 0 || !r.store.tracked(20) {
 		t.Fatal("stale callback deleted occupied room")
 	}
 	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 42, UserID: 8})
-	if err := r.voiceUpdate(t.Context(), client, discord.Member{User: discord.User{ID: 8}}, 20, 0); err != nil {
+	if err := r.voiceUpdate(t.Context(), client, 42, discord.Member{User: discord.User{ID: 8}}, 20, 0); err != nil {
 		t.Fatal(err)
 	}
 	if deleted != 1 || r.store.tracked(20) || r.store.control(20) != nil {
@@ -271,5 +271,45 @@ func TestLobbyReloadSerializesRoomSettingsAndControls(t *testing.T) {
 			t.Fatal("reload left write path locked")
 		}
 		mu.Unlock()
+	}
+}
+
+func TestMultiGuildLobbyReconciliation(t *testing.T) {
+	production = true
+	defer func() { production = false }()
+	deleted := ""
+	r, client := lobbyRuntimeFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if req.Method == http.MethodDelete {
+			deleted += req.URL.Path
+			w.WriteHeader(204)
+			return
+		}
+		fmt.Fprintf(w, `{"id":%q,"guild_id":"99","type":2,"name":"room"}`, strings.TrimPrefix(req.URL.Path, "/channels/"))
+	})
+	r.guild = func() snowflake.ID { return 0 }
+	for _, id := range []snowflake.ID{20, 21, 22} {
+		guild := snowflake.ID(99)
+		if id == 22 {
+			guild = 42
+		}
+		if err := r.store.trackOwned(t.Context(), id, guild, 7); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.ready.Add(1)
+	r.reconcile(client)
+	r.workers.Wait()
+	if deleted != "" {
+		t.Fatal("unavailable guild treated as empty")
+	}
+	client.Caches.AddGuild(discord.CacheGuild{ID: 99})
+	occupied := snowflake.ID(21)
+	client.Caches.AddVoiceState(discord.VoiceState{GuildID: 99, UserID: 7, ChannelID: &occupied})
+	r.ready.Add(1)
+	r.reconcile(client)
+	r.workers.Wait()
+	if deleted != "/channels/20" || !r.store.tracked(21) || !r.store.tracked(22) {
+		t.Fatal("wrong room deleted", deleted)
 	}
 }

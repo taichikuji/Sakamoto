@@ -17,7 +17,7 @@ import (
 
 // Selected-guild registration alone never authorizes destructive moderation.
 func moderationEnabled(guild snowflake.ID) bool {
-	return guild != 0 && os.Getenv("SAKAMOTO_GO_MODERATION_GUILD_ID") == guild.String()
+	return production || guild != 0 && os.Getenv("SAKAMOTO_GO_MODERATION_GUILD_ID") == guild.String()
 }
 
 func clearCommand() discord.SlashCommandCreate {
@@ -126,7 +126,7 @@ func clearMessages(ctx context.Context, api clearAPI, channel snowflake.ID, amou
 func configureClear(ctx context.Context, guild func() snowflake.ID) listener {
 	return listen(func(e *events.ApplicationCommandInteractionCreate) {
 		data, ok := e.Data.(discord.SlashCommandInteractionData)
-		if !ok || data.CommandName() != "clear" || e.GuildID() == nil || *e.GuildID() != guild() || ctx.Err() != nil {
+		if !ok || data.CommandName() != "clear" || e.GuildID() == nil || !allowsGuild(guild(), *e.GuildID()) || ctx.Err() != nil {
 			return
 		}
 		handleClear(ctx, e, data)

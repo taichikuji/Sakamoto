@@ -64,35 +64,20 @@ func TestApplicationOwnerParityAndCoalescing(t *testing.T) {
 }
 
 type simulatedGuildCommands struct {
-	commands     []discord.ApplicationCommandCreate
-	guild        snowflake.ID
-	calls        int
-	globals      []discord.ApplicationCommand
-	operations   []string
-	failure      error
-	clearFailure error
-	remain       bool
+	commands   []discord.ApplicationCommandCreate
+	guild      snowflake.ID
+	calls      int
+	operations []string
+	failure    error
 }
 
-func (s *simulatedGuildCommands) GetGlobalCommands(application snowflake.ID, _ bool, _ ...rest.RequestOpt) ([]discord.ApplicationCommand, error) {
-	if application != developmentApplication {
-		panic("global read escaped the development application")
+func (s *simulatedGuildCommands) SetGlobalCommands(_ snowflake.ID, commands []discord.ApplicationCommandCreate, _ ...rest.RequestOpt) ([]discord.ApplicationCommand, error) {
+	s.operations = append(s.operations, "global")
+	if commands == nil || len(commands) == 0 {
+		panic("empty global command set")
 	}
-	s.operations = append(s.operations, "inspect")
-	return s.globals, s.failure
-}
-func (s *simulatedGuildCommands) SetGlobalCommands(application snowflake.ID, commands []discord.ApplicationCommandCreate, _ ...rest.RequestOpt) ([]discord.ApplicationCommand, error) {
-	if application != developmentApplication || commands == nil || len(commands) != 0 {
-		panic("global mutation must only clear the development application")
-	}
-	s.operations = append(s.operations, "clear")
-	if s.clearFailure != nil {
-		return nil, s.clearFailure
-	}
-	if !s.remain {
-		s.globals = nil
-	}
-	return s.globals, nil
+	s.commands = commands
+	return make([]discord.ApplicationCommand, len(commands)), s.failure
 }
 func (s *simulatedGuildCommands) SetGuildCommands(_ snowflake.ID, guild snowflake.ID, commands []discord.ApplicationCommandCreate, _ ...rest.RequestOpt) ([]discord.ApplicationCommand, error) {
 	s.commands = commands
@@ -103,54 +88,66 @@ func (s *simulatedGuildCommands) SetGuildCommands(_ snowflake.ID, guild snowflak
 }
 func TestSyncDoesNotClearGlobalsOutsideTheConfirmedDevelopmentScope(t *testing.T) {
 	api := &simulatedGuildCommands{}
-	if _, err := syncTestGuild(context.Background(), api, 1, 0, nil); err == nil || api.calls != 0 {
+	if _, err := syncCommands(context.Background(), api, 1, 0, nil); err == nil || api.calls != 0 {
 		t.Fatal("accepted zero guild")
 	}
-	if _, err := syncTestGuild(context.Background(), api, 1, 42, operationCommands()); err != nil || api.guild != 42 || api.calls != 1 {
+	if _, err := syncCommands(context.Background(), api, 1, 42, operationCommands()); err != nil || api.guild != 42 || api.calls != 1 {
 		t.Fatal("wrong sync scope")
 	}
 	if len(api.operations) != 1 || api.operations[0] != "guild" {
 		t.Fatal("sync outside the confirmed app/guild touched global commands")
 	}
-	for _, scope := range [][2]snowflake.ID{{developmentApplication, 42}, {1, developmentGuild}} {
-		api := &simulatedGuildCommands{}
-		if _, err := syncTestGuild(t.Context(), api, scope[0], scope[1], nil); err != nil || !reflect.DeepEqual(api.operations, []string{"guild"}) {
-			t.Fatal("only one side of the cleanup scope matched", err, api.operations)
+}
+func TestRuntimeScope(t *testing.T) {
+	for _, name := range []string{"SAKAMOTO_GO_TOKEN", "SAKAMOTO_GO_GUILD_ID", "SAKAMOTO_GO_MODERATION_GUILD_ID", "SAKAMOTO_GO_STEAM_TOKEN"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("TOKEN", "test")
+	if _, prod, err := runtimeToken(nil); err != nil || prod {
+		t.Fatal("default must stay isolated")
+	}
+	if _, prod, err := runtimeToken([]string{"--production"}); prod == developmentProbes || (err != nil) != developmentProbes {
+		t.Fatal("wrong build mode", err)
+	}
+	t.Setenv("SAKAMOTO_GO_GUILD_ID", "42")
+	if _, prod, err := runtimeToken([]string{"--production"}); err == nil || prod {
+		t.Fatal("mixed configuration")
+	}
+	if allowsGuild(0, 42) || allowsGuild(42, 43) || allowsGuild(42, 0) {
+		t.Fatal("development scope leaked")
+	}
+	production = true
+	defer func() { production = false }()
+	if !allowsGuild(0, 42) || !allowsGuild(0, 43) || allowsGuild(0, 0) || !moderationEnabled(43) {
+		t.Fatal("invalid production scope")
+	}
+	api := &simulatedGuildCommands{}
+	cmds := operationCommands()
+	if !strings.Contains(cmds[1].Description, "globally and to current guild") {
+		t.Fatal(cmds)
+	}
+	if _, err := registerCommands(t.Context(), api, 1, 0, cmds); err != nil || !reflect.DeepEqual(api.operations, []string{"global"}) {
+		t.Fatal(err, api.operations)
+	}
+	for _, cmd := range api.commands {
+		if !reflect.DeepEqual(cmd.(discord.SlashCommandCreate).Contexts, []discord.InteractionContextType{discord.InteractionContextTypeGuild}) {
+			t.Fatal("DM exposure")
 		}
 	}
-}
-
-func TestSyncRemovesRecurringDevelopmentGlobalsBeforeGuildReplacement(t *testing.T) {
-	api := &simulatedGuildCommands{globals: make([]discord.ApplicationCommand, 3)}
-	for _, want := range [][]string{{"inspect", "clear", "guild"}, {"inspect", "guild"}, {"inspect", "clear", "guild"}} {
-		api.operations = nil
-		message, err := syncTestGuild(t.Context(), api, developmentApplication, developmentGuild, operationCommands())
-		if err != nil || !reflect.DeepEqual(api.operations, want) || len(api.globals) != 0 || !strings.HasPrefix(message, "Synced 2 commands guild ") {
-			t.Fatalf("recurring cleanup: error=%v operations=%v globals=%v response=%q", err, api.operations, api.globals, message)
-		}
-		if len(want) == 2 {
-			// Simulate an older process registering globals again after a sync.
-			api.globals = make([]discord.ApplicationCommand, 1)
-		}
+	msg, err := syncCommands(t.Context(), api, 1, 43, cmds)
+	if err != nil || msg != "Synced 2 commands globally.\nNo commands synced guild 43.\n\n**Note:** Restart Discord client to see changes." || api.guild != 43 || len(api.commands) != 0 || !reflect.DeepEqual(api.operations, []string{"global", "global", "guild"}) {
+		t.Fatal(msg, err, api.operations)
 	}
-}
-
-func TestCommandReconciliationDoesNotReportSuccessAfterCleanupFailure(t *testing.T) {
-	for _, api := range []*simulatedGuildCommands{
-		{failure: errors.New("offline")},
-		{globals: make([]discord.ApplicationCommand, 1), clearFailure: errors.New("forbidden")},
-		{globals: make([]discord.ApplicationCommand, 1), remain: true},
-	} {
-		if _, err := replaceTestGuildCommands(t.Context(), api, developmentApplication, developmentGuild, operationCommands()); err == nil || api.calls != 0 {
-			t.Fatal("guild registration continued after global cleanup failed")
-		}
+	api.failure = errors.New("offline")
+	if msg, err := syncCommands(t.Context(), api, 1, 42, cmds); err == nil || !strings.Contains(msg, "Failed sync globally") || api.guild != 42 {
+		t.Fatal(msg, err)
 	}
 }
 
 func TestGuildRegistrationInheritsPythonTreeContexts(t *testing.T) {
 	api := &simulatedGuildCommands{}
 	commands := append(operationCommands(), infoCommand(), helpCommand())
-	if _, err := replaceTestGuildCommands(t.Context(), api, 1, 42, commands); err != nil {
+	if _, err := registerCommands(t.Context(), api, 1, 42, commands); err != nil {
 		t.Fatal(err)
 	}
 	for _, cmd := range api.commands {
