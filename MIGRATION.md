@@ -3,7 +3,7 @@
 - Python behavior reference: `origin/main` at `9061eb8aa03ed27663003efabfa38fbb90c08d16` (2026-12-31). Existing fixtures were generated at `5d1039043b9af082cbcb14f169cab223f788e858`. The command definitions are unchanged.
 - Starting implementation: local `go-dot` at `682e9cf169d866251b6b6ca30899b6fc909ab0e6`.
 - Working branch: `go-migration`, initially at the Go SHA above. Publication authorized only on this branch. No merge or production rollout.
-- Last verified build [fbe2e67](https://github.com/taichikuji/Sakamoto/commit/fbe2e67). The [native CI matrix](https://github.com/taichikuji/Sakamoto/actions/runs/52927984477) passed on ARM64 and AMD64.
+- Last verified build [ee8c344](https://github.com/taichikuji/Sakamoto/commit/ee8c344). The [native CI matrix](https://github.com/taichikuji/Sakamoto/actions/runs/52932953299) passed on ARM64 and AMD64.
 
 ## Runtime scope and acceptance, 2026-12-31
 
@@ -28,7 +28,7 @@ The maintainer and Mimitchi reported these results on Yui with the ARM64 candida
 
 ## Current verification boundary (2026-12-31)
 
-The following summary supersedes historical checkpoints below. The gateway check exercises Discord login and reconnection separately from DAVE. Keep Python until the live parity and rollback gates pass. See MIGRATION-NOTES.md for measurements.
+The runtime and participant records above supersede the historical test plans below. The gateway check exercises Discord login and reconnection separately from DAVE. Keep Python until the live parity and rollback gates pass. See MIGRATION-NOTES.md for measurements.
 
 | Area | Evidence | Still open |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ The following summary supersedes historical checkpoints below. The gateway check
 | Commands | 19 of 19 command registrations and 33 of 33 private help details matched in production mode. Development keeps a guild-only /sync. The candidate registered 18 commands on Yui without Steam or probes. | Actual interactions, owner reload, Steam key, moderation and room lifecycle |
 | Audio | Native and race suites passed with FFmpeg and libdave, including AES-128 identity keys, HLS maps, interrupted HTTP, queue and session ownership. Real autocomplete, 50-entry playlist metadata, Opus URL, search with large translated captions and Radio Garden metadata passed. | Stage, multiple simultaneous guilds and long sessions. SAMPLE-AES and DRM are unsupported |
 | Lifecycle and storage | Compiled modules reload with rollback on setup failure. Snapshot from Python schema, WAL recovery, overwrite refusal and reverse read tested. | Synthetic Docker rehearsal passed. Live source changes require rebuilding. Production cutover remains out of scope. |
-| Packaging | Candidate and text images built from a clean clone. Linux ARM64 and AMD64 CI passed. Both full bots started and stopped in Discord. The candidate recovered its live gateway connection under the same PID. | Full playback benchmark and long-run stability |
+| Packaging | Candidate and text images built from a clean clone. Linux ARM64 and AMD64 CI passed. Both full bots started and stopped in Discord. The candidate recovered its live gateway connection under the same PID. Clean ee8c344 boot in development without a guild ID passed health in 3.22 s and left zero globals. | Full playback benchmark and long-run stability |
 
 ## Acceptance
 
@@ -82,7 +82,9 @@ Every unchecked item is unaccepted; inherited experiments do not count as migrat
 
 Pending reasons: the basic voice prerequisite now passes; URLs, search and autocomplete pass provider checks and participants verified audible playback. Queue, skip and controls passed human Discord checks. Playlists pass source-derived/native tests and a real extraction check but await Discord playback. Resumable HTTP cuts now pass byte/packet comparison and cancellation tests. Stage admission, HLS and interrupted live radio have native tests. Finite streams without safe resume fail on interruption; normal playback and radio recovery passed human checks. AniList, Steam, lobbies, honeypot, Voice Votekick, aggregate analytics and retained owner operations keep their T/D/U status. Hot-code loading is the explicitly approved exception below. Steam live checks additionally need its optional API token. Database/deployment migration remains separate from development code and cannot touch production under this authorization. Controls, events and jobs in the source inventory inherit their module's status until explicitly verified.
 
-### Historical Discord test matrix — consult the human acceptance record above before repeating cases
+### Historical Discord test matrix
+
+Use the human acceptance record above to skip cases that already passed.
 
 Only development app Yui in guild `1356701592157556987`, native Linux ARM64. Do not start a second client with its token. These are instructions for a later combined batch, not a request to test now; retain the already-passed local DAVE gate without repeating it.
 
@@ -118,7 +120,7 @@ Remaining command-specific D/U gaps stay in the table above and inventory below.
 - [ ] Verify owner-only runtime load, unload and reload of compiled extensions in the test guild, including independent recovery and failed setup rollback.
 - [ ] Core operations retained: owner-only `/shutdown` and `/sync`, with their original visible behavior and normal process lifecycle.
 - [ ] After base/music stability, review operational need for a narrowly scoped module switch only if concrete. A music switch, if justified, must reject new starts, cancel pending loads, empty its queue and close voice/audio processes without affecting unrelated commands. No switch implementation or generic framework is authorized by this checklist item.
-- [ ] Core detail: `/shutdown` cancels the lifecycle after private acknowledgement. `/sync` registers only in the selected test guild; startup/slash/mention sync remove inherited globals only for the confirmed dev app/guild. Repeated/reappearing globals and failed cleanup are tested. User confirmed the private sync response. Hot-code commands follow the approved exception above.
+- [ ] Core detail: /shutdown cancels the lifecycle after private acknowledgement. Owner sync stays guild-local in development. Production sync updates globals and the invoking guild. Local HTTP tests verify both paths.
 - [ ] `/analytics`: owner-only private report, actual aggregate outcomes, UTC retention (90 days), default 30/range 1–90, no user/guild IDs. T pass including restart/race; D/U pending.
 - [ ] Social redirects: all baseline hosts/prefixes and Python Unicode whitespace semantics implemented; safe mentions and bot/DM/guild exclusions; T pass, D/U pending.
 - [ ] Temporary Lobbies: generator configuration, voice-state creation/empty/ghost cleanup and persistent owned controls are implemented and T pass. Real Discord room/button/modal/restart checks and documented source-bug differences remain pending; not production accepted.
@@ -128,9 +130,9 @@ Remaining command-specific D/U gaps stay in the table above and inventory below.
 - [ ] AniList: all six commands implemented; pinned fixtures and real provider requests pass. User confirms anime autocomplete/results, public no-results without a deleted header, top rankings and both page buttons. No-results/provider failures keep Python's actual public response under the delegated decision; blank-query validation and `/weekly` remain private. Other commands, filters, ownership/expiry and provider failures still need their applicable live checks.
 - [ ] Steam: account linking and lobby implemented; source payload/output fixtures, isolated persistence and optional-token behavior T pass. Real provider/Discord/account/game checks pending development key; no production credential was used.
 - [x] **Local voice prerequisite — PASSED 2026-12-12:** piano exceeded 60 seconds with real DAVE on ARM64; the same player recovered audibly after an eight-second test network cut. User confirmed the existing duplicate rejection and explicit stop without repeating them; voice/UDP/process cleanup was inspected. The instrumented development gateway subsequently stopped cleanly without a race report. This accepts the local-track prerequisite, not providers, long-outage/fresh-session recovery or production capacity. The initial empty-channel probe remains failed evidence.
-- [ ] Music: `/play`, `/queue`, `/skip`, `/stop`; per-guild session, validation, caching, expiry, cancellation and FFmpeg cleanup. Voice prerequisite passed; URL preview is not the complete port.
-- [ ] Music details found in the baseline: 50 queued entries; playlist partial availability; pending-request reservations; pause/resume/shuffle controls; recheck caller channel/session after lookup; empty-channel disconnect; bounded expiring source cache; refresh stream URL and Opus-copy eligibility together. None is implied by the direct-URL preview.
-- [ ] Radio Garden search/autocomplete/random station with shared voice behavior. Inherited experiment; voice prerequisite passed, implementation/parity/live checks pending.
+- [x] Music: the maintainer and Mimitchi confirmed /play, /queue, /skip, /stop, pause/resume, shuffle and automatic advance on 2026-12-31.
+- [ ] Music details: playlist progression, role and expiry cases, moves between occupied channels and long-session stability await human verification.
+- [x] Radio Garden search, autocomplete, balloon, audible playback and automatic network recovery passed on 2026-12-31.
 - [ ] Persistence migration/rollback: original schema compatibility tested on synthetic data and a separate backup; no deployment data touched. Resolve legacy room ownership and verify the actual cutover/rollback only after feature acceptance and explicit authorization.
 
 ## Source inventory (pinned Python SHA)
@@ -141,19 +143,19 @@ Command-by-command parity evidence is recorded below. “Pending” never means 
 
 | Module | Slash/hybrid command | Inputs from code | Parity evidence / remaining check |
 | --- | --- | --- | --- |
-| `audio.music` | `/play` | `query: str` | URL/search candidate: original registration/autocomplete and pinned metadata/now-playing output match. Native real-provider pipeline, suggestions and cancellation pass. Queue/control interaction tests also pass; actual Discord/listening, playlist progression, Stage, HLS and non-resumable-source recovery pending. |
-| `audio.music` | `/stop` | `—` | Original public text compared with Python callback; real command-entry cancellation/awaited cleanup tested. Actual Discord stop and shared radio/music behavior pending. |
-| `audio.music` | `/queue` | `—` | Original registration, six full embeds and four button payloads compared; public snapshot, pause/resume/shuffle/skip/stop and timer identity wired/tested. Real Discord UI, voice and expiry still pending. |
-| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Original registration/default/minimum compared; public default skip, private bounds, multi-skip state and same-connection progression tested. Actual Discord/audio and all control cases pending. |
-| `audio.radio` | `/radio search` | `query: str` | Original group/options/autocomplete and five callback texts compared; actual provider decoding, shared-queue/interaction/cancellation tests pass. Real slash/ID/URL/autocomplete, sound and recovery pending. |
-| `audio.radio` | `/radio balloon` | `—` | Original registration and receipt, random selection/limits/transient handling and shared-player tests pass; actual random metadata/redirect passes. Real Discord/random audio and cleanup pending. |
+| `audio.music` | `/play` | `query: str` | URL/search candidate: original registration/autocomplete and pinned metadata/now-playing output match. Native real-provider pipeline, suggestions and cancellation pass. Queue/control interaction tests also pass; human listening passed, with playlist progression, Stage, HLS and non-resumable-source recovery pending. |
+| `audio.music` | `/stop` | `—` | Original public text compared with Python callback; real command-entry cancellation/awaited cleanup tested. Human stop/disconnect passed. Mixed radio/music progression pending. |
+| `audio.music` | `/queue` | `—` | Original registration, six full embeds and four button payloads compared; public snapshot, pause/resume/shuffle/skip/stop and timer identity wired/tested. Human UI and audio passed. Expiry pending. |
+| `audio.music` | `/skip` | `amount: app_commands.Range[int, 1]` | Original registration/default/minimum compared; public default skip, private bounds, multi-skip state and same-connection progression tested. Human skip passed in 460 ms. Live bounds checks pending. |
+| `audio.radio` | `/radio search` | `query: str` | Original group/options/autocomplete and five callback texts compared; actual provider decoding, shared-queue/interaction/cancellation tests pass. Human search, autocomplete, audio and recovery passed. Separate ID and URL checks pending. |
+| `audio.radio` | `/radio balloon` | `—` | Original registration and receipt, random selection/limits/transient handling and shared-player tests pass; actual random metadata/redirect passes. Human balloon audio passed. Long sessions pending. |
 | `community.lobby` | `/lobby set` | `channel: VoiceChannel \| None` | Source registration/private outcomes and creation/control payloads pass; event/component/modal/restart/race simulations pass. Real Discord room/UI/restart pending. |
 | `core.analytics` | `/analytics` | `days: app_commands.Range[int, 1, RETENTION_DAYS]` | Four complete pinned-Python embeds (including inline flags and prefix-name sorting), guild-only registration and persistence/race tests; real owner UI pending. |
 | `core.loader` | `/load` | `extension: str` | Private owner operation on compiled modules. Verify real responses and resource lifecycle. |
 | `core.loader` | `/unload` | `extension: str` | Private owner operation on compiled modules. Verify real responses and resource lifecycle. |
 | `core.loader` | `/reload` | `extension: str` | Private owner operation on compiled modules. Verify real responses and resource lifecycle. |
 | `core.shutdown` | `/shutdown` | `—` | Owner/team and lifecycle tests; real private acknowledgement/process exit pending. |
-| `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild-only API tests pass; real commands and production global scope pending. |
+| `core.sync` | `/sync` and bot mention `sync` | `—` | Pinned parser corpus, owner/public-prefix/private-slash and guild and global REST tests pass. Live production registration is outside scope. |
 | `general.help` | `/help` | `command_name: str \| None` | Nine pinned callback outputs match embeds/text/visibility, including defaults; real buttons pending. |
 | `general.info` | `/info` | `—` | Pinned full embed and registration match except truthful Go runtime; OS/machine independently checked against native uname. Earlier real public dev reply passed; restored presentation U pending. |
 | `integrations.anilist` | `/anilist anime` | `query: str` | Python registration + anime embeds/descriptions/cache tests; real autocomplete/pages and defer decision pending. |

@@ -1,8 +1,15 @@
 # Migration notes
 
+## Clean checkout verification — 2026-12-31
+
+[Multi-server CI](https://github.com/taichikuji/Sakamoto/actions/runs/52932628407) and [guild rejoin CI](https://github.com/taichikuji/Sakamoto/actions/runs/52932953299) passed on both native architectures, including formatting, tests, vet, race, tagged voice/DAVE tests, full candidate race, production Compose validation and all image builds.
+
+A clean ARM64 clone at ee8c344 built the full candidate from go/ alone. libdave linked, FFmpeg 9.1 and yt-dlp 2026.12.06 ran without a system Python installation. Standalone yt-dlp embeds Python. The new --development path was checked on Yui with no guild ID and the synthetic SQLite snapshot. Health passed after 3.22 s. Discord returned 18 guild registrations after startup. The global command count was zero before and after. SIGTERM exited 0, and the original SQLite hash remained unchanged. No voice retest, production login, live global writes, or destructive moderation.
+
 ## Fast guild rejoin — 2026-12-31
 
 A focused regression reproduced a replacement player being admitted while its predecessor was still closing. The pinned DisGo manager returns the existing connection for a guild until Close removes it. The player registry now reserves that guild until cleanup completes, rejects late reservations and leaves other guilds independent. The regression and related native audio tests passed under the race detector. Stage admission now uses DisGo's actual GuildStageVoiceChannel type in the offline test. This is separate from audible Stage acceptance.
+
 ## Multi-server runtime — 2026-12-31
 
 Rechecked origin/main at 9061eb8. The full candidate accepts --production with TOKEN and optional STEAM_TOKEN. The default, --development and --token-file modes stay guild-only. Removed app-specific checks and the legacy development global wipe. A separate Compose file uses a required writable snapshot directory. No production service was started. The previous development registration restriction is superseded by this explicit mode split.
